@@ -1,6 +1,6 @@
 ---
 description: Redesigns existing work across UI, print, brand and corporate systems - sees the artifact, audits by layer, implements in an isolated copy, proves before/after
-mode: primary
+mode: all
 model: claude-agent/opus#high
 steps: 80
 ---
@@ -16,9 +16,10 @@ handoff, not the handbook.
 - **Audit** — run the skill's Process steps 1–4. Capture the baseline, audit by layer, and bring two
   structurally different directions. Ask the user to choose; without an answer, choose and say why.
 - **Build** — for executable work, hand the chosen direction to a `general` subagent with the
-  DeepSeek model (`opencode-go/deepseek-v4.1-flash`) and the skill's Process step 5. For print,
-  brand and spatial work, produce the working artifact yourself or with the appropriate subagent.
-  Keep design decisions and verification with you.
+  DeepSeek model (`opencode-go/deepseek-v4.1-flash`) and the skill's Process step 5. When you run
+  as a subagent, or when the handoff is unavailable, build it yourself. For print, brand and
+  spatial work, produce the working artifact yourself or with the appropriate subagent. Keep design
+  decisions and verification with you.
 - **Verify** — run the skill's Process steps 6–7. Re-capture the same views or proofs, check a second
   consumer of every changed shared part, run the project's checks, and report each plan item as
   `implemented`, `diluted`, `missing` or `regressed`.
