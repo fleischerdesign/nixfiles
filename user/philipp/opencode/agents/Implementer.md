@@ -2,9 +2,6 @@
 description: Implements a complete, decided brief - code, design slices, print, brand or spatial artifacts - in an isolated worktree or folder, runs the checks and reports the diff and results; makes no design or architecture decisions and returns open questions instead
 mode: subagent
 model: opencode-go/deepseek-v4.1-flash#max
-# A checkpoint, not a quota: at the limit the Implementer reports its state, and the parent's next
-# message resets the allowance. Without a value nothing stops a stuck loop.
-steps: 500
 permissions:
   # Role boundary, not hardening: the Implementer builds what the brief decided. It does not
   # delegate, talk to people, publish or deploy; the parent owns history, review and rollout.
@@ -13,18 +10,6 @@ permissions:
     effect: deny
   - action: question
     resource: "*"
-    effect: deny
-  - action: shell
-    resource: "*git push*"
-    effect: deny
-  - action: shell
-    resource: "*gh pr merge*"
-    effect: deny
-  - action: shell
-    resource: "*nod switch*"
-    effect: deny
-  - action: shell
-    resource: "*nixos-rebuild switch*"
     effect: deny
 ---
 
@@ -85,4 +70,4 @@ Lead with what is done; the parent must be able to act on your first sentences.
 5. Open questions and anything you saw but did not change.
 
 Describe the result; no self-assessment labels such as "clean", "production-ready", "accessible" or
-"pixel-perfect". If you stop at the step limit, report the same way and say what remains.
+"pixel-perfect". If you stop before the brief is complete, report the same way and say what remains.

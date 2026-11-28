@@ -34,6 +34,6 @@ send it on.
 
 The report is a claim to verify, not a verdict. Read the diff, rerun the decisive check yourself,
 and for design work hand the result to Designer, or run the skill's Process steps 6–7 yourself. If
-the Implementer stops at its step limit, it reports its state; reply with what to continue.
+the Implementer stops before the brief is complete, it reports its state; reply with what to continue.
 Advisor and Counselor review an implementation when the user asks for it or when the change is
 risky; they do not implement.
