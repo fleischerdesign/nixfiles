@@ -54,9 +54,9 @@ in
     nix.gc = {
       automatic = true;
       dates = "daily";
-      # Frequent GitOps deploys create a generation per host and day; keep the current one and
-      # two rollback generations, and let the collector free everything older.
-      options = "--delete-generations +3";
+      # `nix.gc.options` is passed to `nix-collect-garbage`, whose only generation selectors are
+      # `--delete-old` and `--delete-older-than`; the native option is age-based, not a count.
+      options = "--delete-older-than 3d";
     };
 
     networking.networkmanager.enable = true;
