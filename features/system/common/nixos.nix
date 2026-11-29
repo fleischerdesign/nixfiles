@@ -53,8 +53,10 @@ in
 
     nix.gc = {
       automatic = true;
-      dates = "weekly";
-      options = "--delete-older-than 14d";
+      dates = "daily";
+      # Frequent GitOps deploys create a generation per host and day; keep the current one and
+      # two rollback generations, and let the collector free everything older.
+      options = "--delete-generations +3";
     };
 
     networking.networkmanager.enable = true;

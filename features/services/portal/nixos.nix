@@ -292,7 +292,7 @@ in
 
     # The assistant's provider key is read as a systemd credential: it never enters
     # the Nix store, the service environment or the browser. The portal uses the
-    # DeepSeek API; OpenClaw keeps its own OpenRouter credential.
+    # DeepSeek API.
     sops.secrets."ai/deepseek_api_key" = {
       restartUnits = [ "vyrx-portal-api.service" ];
     };

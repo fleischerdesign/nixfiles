@@ -63,10 +63,6 @@
       inputs.nixpkgs-unstable.follows = "nixpkgs-unstable";
     };
 
-    openclaw = {
-      url = "github:openclaw/nix-openclaw";
-    };
-
     openchamber.url = "github:openchamber/openchamber/v2.8.0";
 
     yapfast = {
@@ -91,7 +87,6 @@
         (import ./packages/overlays/fix/authentik)
         (import ./packages/overlays/fix/paperless-ngx)
         (import ./packages/overlays/fix/moonraker)
-        inputs.openclaw.overlays.default
         inputs.nix-vscode-extensions.overlays.default
         (import ./packages/custom)
       ];

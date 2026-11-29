@@ -181,7 +181,6 @@ Standing conditions that will bite an operator who does not know them.
 | A public name gets its certificate only once the name exists in DNS | the CA's resolvers cache the answer it saw before the name was created, so a challenge can keep failing until that cache expires - the zone's SOA minimum, 1800 s here. Order a deployment that introduces a public name the other way round - record first, vhost second - and read the ACME log instead of the site's silence |
 | The Bluetooth adapter on `hom-srv-01` can return on a different `hci` index | a replug can bring it back as `hci1` while Home Assistant still looks for `hci0`, leaving the integration in `setup_retry` until the service restarts |
 | An OIDC identity link can move under a service | a changed `auth_id` makes the service read the login as a new account and the sync fail. Repair the one row, never delete the user - and derive role names from the publication (`adminGroups`), because a hand-written name that does not exist silently makes everyone a Viewer |
-| A `nix-openclaw` bump can need a database migration that no check sees | `nix flake check` proves the closure builds, not that the gateway's schema matches its store. The migration lives in `/var/lib/openclaw` and the flake applies none, so a bump passes CI and fails at startup. `openclaw doctor` reports and applies the migration; it is written for non-Nix installs, so run it deliberately - a green check is not proof the gateway starts |
 
 ## 8. Maintaining the fleet
 
@@ -200,271 +199,6 @@ revision, PyPI, npm, GitHub release). Source updates measure fixed-output hashes
 from the package derivations and verify them with a second build; `github-release` can select exactly one
 named asset via `upstream.assetTemplate`. The mutable `latest` download is never a package source. A
 failed refresh restores the previous manifest and leaves errors on stderr.
-
-## 9. The agent workspace
-
-### OpenClaw
-
-The native OpenClaw gateway is assigned to `cld-ops-01`, alongside the Attic binary cache.
-`my.features.services.openclaw.gateway` wraps the official `nix-openclaw` NixOS module. It runs
-as the `openclaw` system account, stores its state in `/var/lib/openclaw`, and publishes
-`https://openclaw.vyrx.de` through the ingress. The native listener includes loopback for local CLI
-administration; the endpoint contract admits remote traffic only from the ingress over WireGuard.
-The publication uses the standard
-Authentik forward-auth contract, provisioning its provider, application and primary-user audience.
-OpenClaw trusts only the ingress address and its overwritten `X-Authentik-Username` header; its
-allowlist and session administrator grant derive from the primary username. Authenticated browser
-devices are enrolled automatically with limited persistent grants. The administrator scope is granted
-only to the verified owner's session. Client identity headers are stripped before forward auth.
-
-Single-use `/j/*` enrollment links, credentialed `/__openclaw__/worker` connections, the
-`/__openclaw__/worker-bundle/*`, `/__openclaw__/worker-transfer/*` and
-`/__openclaw__/worker-bootstrap/*` artifact routes, and non-browser WebSocket upgrades bypass
-browser SSO; OpenClaw verifies their own short-lived bootstrap, worker or paired-device credentials.
-The artifact routes are plain HTTP GETs, so they need their own exemptions; the WebSocket bypass
-does not cover them. The direct-local administrative CLI uses a separate password fallback, unavailable to
-proxied requests. This password and the OpenCode Go, OpenRouter and OpenAI API keys come from SOPS at
-runtime and never enter the Nix store. Shared Gateway tokens are incompatible with trusted-proxy mode
-and are not configured.
-
-The default interactive model is GPT-6.1 Sol through OpenAI; delegated work and background
-maintenance use DeepSeek V4.1 Flash through OpenCode Go. Both use the native OpenClaw runtime.
-Model selection uses the dynamically discovered provider catalog with an unrestricted model policy.
-The interactive OpenAI model carries an explicit `agentRuntime.id = "openclaw"` binding because
-paired-node session creation has no Codex app-server owner, so an implicit runtime would fail.
-OpenAI provider auth is `oauth`: with the embedded runtime, an eligible Platform key otherwise wins
-over the ChatGPT Plus profile and bills API credits, while an expired subscription now fails closed.
-The gateway's ordered `opencodeSubscriptions` list provisions stable, named auth profiles through
-OpenClaw's supported secrets-plan CLI before startup. Profiles store environment SecretRefs; API keys
-remain in SOPS and the runtime environment. The importer uses a temporary config copy because the
-upstream CLI invokes its config writer even for auth-store-only plans; the gateway's Nix config
-remains immutable. `cld-ops-01` prefers `subscription-2` and falls back to
-`subscription-1`, using `ai/opencode_api_key_2` and `ai/opencode_api_key` respectively. OpenClaw owns
-session affinity and cooldowns, and rotates same-provider profiles on eligible quota, billing, auth
-and transient failures. Exhausting both subscriptions surfaces an error; no fallback model is substituted.
-Automatic session affinity can keep a healthy fallback selected after the preferred account recovers.
-Provider-specific reset times are used only when OpenClaw recognizes them; no monthly reset date is
-invented. An explicit per-agent auth-order override takes precedence over the declarative default.
-The service and administrative CLI receive both credentials.
-The `web_search` tool runs against the fleet's SearXNG instance. The `searxng` runtime plugin is
-pinned through `nix-openclaw` and loaded by store path, so plugin installation stays outside the
-immutable config, and the provider is selected explicitly. A co-located gateway queries loopback,
-a remote gateway the provider's overlay address; the instance's machine-facing allowance already
-covers that path while browser traffic keeps the Authentik gate. The instance must keep the JSON
-API enabled.
-Client file and image uploads are explicitly enabled (`gateway.uploads.enabled`); the runtime
-default is enabled as well, and the authored value keeps configuration surfaces honest.
-Widgets and MCP Apps use `sandbox.openclaw.vyrx.de` as a separate HTTPS origin. Its publication
-routes only to the sandbox listener (gateway port plus one), reachable from the ingress over
-WireGuard. The sandbox serves the public isolation shell and renderer assets without SSO;
-private widget documents arrive through the authenticated gateway connection. The main UI and
-gateway APIs retain their Authentik gate.
-Portals publish temporary application previews under `*.preview.openclaw.vyrx.de`.
-The namespace and its base login host use Authentik domain-level forward auth restricted to
-the primary user. Each preview additionally retains OpenClaw's portal bearer/cookie gate.
-The ingress presents a dedicated wildcard certificate and strips Authentik identity headers
-before forwarding application traffic. A socket proxy reachable only by the ingress over
-WireGuard connects to OpenClaw's loopback portal listener. Cloudflare publishes the wildcard
-name and the base host it aliases; the fleet resolver answers both per plane, expanding the
-wildcard through an RPZ CNAME onto the plane-specific address, so a preview opened at home
-stays on the mesh. Application ports stay private.
-Custom Plugin UI is enabled for trusted installed native plugin views; Host Desktop remains off.
-Composio connects external apps (mail, calendar, chat, tickets, source control) through the local
-Composio CLI. The pinned ClawHub runtime plugin ships the reviewed skill and routing hook, and its
-conversation-access grant is authored explicitly; the CLI is packaged from the official
-`@composio/cli` release and prepended to the exec PATH. CLI sign-in and connected
-accounts are runtime state in the service account's home, not Nix. Provenance diagnostics for
-Nix-loaded plugins are expected and informational.
-The GitHub CLI is installed for the gateway process and the exec path. The gateway
-uses the sops `users/<primary>/github_pat` credential in two roles: an explicit
-`gateway.controlUi.github.token` SecretRef for project discovery and private
-checkout, and a managed `tools.github` identity whose private `gh` profile is
-rebuilt from the same SOPS value before the gateway starts. The profile id is
-the only identity value in Nix; the credential never enters the store. Worker
-turns receive the managed identity through their launch envelope, and the
-declared Git author matches the service's `GIT_CONFIG_GLOBAL` identity.
-The bundled Workboard plugin provides local Kanban boards for agent-owned cards and rule-based
-session views; its boards live in gateway state, not Nix.
-The node-workspace plugin publishes one explicitly selected directory from the gateway to a paired
-node and returns selected changes after a preview. It is one package with two halves: the gateway
-registers the agent tools, and every node host loads the same plugin root and runs the `nodews.*`
-commands in its own process. `packages/custom/openclaw-node-workspace` builds it from a pinned
-revision with `npmDepsHash`, and both sides load that store path; the gateway also allows the five
-commands, which are all classified dangerous and therefore reachable only through that list. The
-plugin speaks one protocol version, so the gateway and the nodes must run the same revision; a bump
-changes the store path on both sides and is one change, not two. Each side declares only its own
-config namespace: the gateway authorizes a local path against the calling session's workspace - the
-boundary OpenClaw already hands to every tool - and a session without one falls back to the agent
-workspace; the node publishes inside its own agent workspace. A push never replaces an existing
-destination, a return never deletes and never overwrites a file that changed on both sides, and a
-returned project is node-authored content: building or running it executes code the node chose. The
-plugin's own repository carries the protocol, the security model and the recovery rules.
-The built-in memory engine uses `openai/text-embedding-3-small` through OpenRouter. Search and
-cross-conversation recall are explicitly enabled with `memory` and `sessions` as sources. Active
-Memory is enabled in `escalate` mode for eligible private direct and explicit UI conversations;
-deeper model-based recall runs when recall intent lacks a strong deterministic memory match.
-Private transcript recall stays within the same agent. Indexing and nightly dreaming retain
-OpenClaw's maintained defaults. Workspace memory, personality and personal working instructions remain runtime-owned
-and are edited through OpenClaw. The delegation policy below is the managed exception.
-
-Automations are enabled. Heartbeats run hourly with lightweight context in isolated sessions;
-their delivery target is `none` because the installation has no external messaging channel.
-Heartbeat results remain internal; this does not establish browser push or mobile notifications.
-Recurring tasks and reminders are managed through OpenClaw's automations UI or CLI, not Nix.
-Dreaming and other built-in maintenance jobs use the same scheduler with explicit background
-model selection.
-### Delegated work and model ownership
-
-The gateway module separates the interactive `model`, `subagentModel` (defaults to
-`model`), `backgroundModel` (defaults to `subagentModel`) and `utilityModel` (defaults to
-`backgroundModel`). The host chooses concrete provider references once. `cld-ops-01` uses
-Sol for interaction and DeepSeek for workers, background work and short internal utility
-tasks such as session titles, progress narration and activity recaps. Same-agent workers use
-their configured default even when the parent session overrides its model. Explicit spawn
-overrides remain possible.
-
-Native subagents start with medium thinking and an eight-worker concurrency ceiling.
-The ceiling is not a target: independent scopes, provider throughput and integration
-cost decide actual parallelism. Native settings can be overridden through the existing
-`settings` option; there is no second routing engine or mandatory planner/reviewer team.
-No model fallback chain is configured.
-
-The [delegation policy](../features/services/openclaw/gateway/policy/AGENTS.md) is the
-canonical behavioral contract. The gateway materializes it before startup as a regular
-file at `<workspace>/.openclaw-policy/AGENTS.md`. The native `bootstrap-extra-files` hook
-loads it alongside personal instructions. A Nix-store symlink is not suitable because
-extra bootstrap files must resolve inside the configured workspace. Native hook discovery
-also rejects hardlinked metadata, which occurs in the optimized Nix store. The service
-therefore materializes the upstream `HOOK.md` and a one-line re-export of its unchanged
-handler under `.openclaw-policy/hooks`, registered through native `load.extraDirs`.
-Only these explicitly managed files are replaced; personal `AGENTS.md`, `USER.md`,
-memory and learned skills are not regenerated. Policy changes alter the service unit and therefore follow normal nod
-activation and rollback. They do not depend on a skill being selected for a turn.
-
-The worker skill bundler rejects hardlinked files, including the identical files linked by
-`auto-optimise-store` in the Nix store. Before each start, the Gateway copies the package's `skills`
-and `custodian-skills` into its private systemd runtime directory `/run/openclaw-skills` and sets
-`OPENCLAW_BUNDLED_SKILLS_DIR` to its `skills` subdirectory. OpenClaw derives the custodian directory
-from that sibling layout. These are ordinary runtime copies, not links; systemd removes them when
-the service stops, and a restart refreshes them from the selected package. Personal and learned skills
-are untouched, and neither OpenClaw nor its hardlink checks are patched. Home Manager's upstream
-skill materialization covers declared user/plugin skills, not these built-in package trees.
-
-Plugin skills have the same restriction. OpenClaw publishes generated symlinks under
-`/var/lib/openclaw/plugin-skills`; replacing those links would conflict with its discovery lifecycle.
-The Gateway therefore also copies the browser, canvas and Composio skill trees into its runtime
-directory and uses service-private read-only bind mounts at their original store paths. Native
-plugin activation, discovery, precedence and generated symlinks stay unchanged, and the host's
-Nix store is untouched. The materializer runs first: systemd skips the initially absent bind sources
-for that command, then installs the mounts for subsequent commands and the Gateway. A copy failure
-aborts startup. Additional store-backed plugin skill roots need the same declaration in
-`pluginSkillTrees`; personal and learned roots are not mounted or replaced.
-
-This addresses skill resource preparation, not every worker failure. Session capability-policy
-preparation and completed node turns are separate runtime boundaries; passing the skill reader
-does not verify them.
-
-The Gateway package backports upstream [#194540](https://github.com/openclaw/openclaw/pull/194540)
-for worker search-policy preparation. It resolves admitted web-search availability first and wraps
-only the synchronous policy call in the existing capability-read preparation owner; tool admission
-and permission checks are unchanged. `packages/custom/openclaw-gateway-worker-fix` patches the
-installed Gateway graph, not the sealed worker archive or the nodes' supervisor package. Its build
-rejects an already-prepared call with an explicit removal instruction, and rejects unfamiliar call
-shapes rather than silently skipping the repair. When the repair ships upstream, remove that
-package and restore `pkgs.openclaw-gateway` in the Gateway feature; no version-number guess or
-runtime mutation is involved.
-
-Remote work uses native node capabilities or session placement, not a separate executor account
-or custom remote-exec synchronization tool. End-to-end worker execution must be verified separately
-from skill resource preparation.
-
-Skills supply task-specific procedures, not duplicate routing rules. Memory records
-preferences and decisions, not technical defaults. Existing sessions and auth profiles
-remain runtime state. Check actual bootstrap context for both main and isolated child
-runs, including execution in a project folder; lightweight contexts may filter files.
-
-Heartbeats and memory dreaming select `backgroundModel` explicitly. Ordinary runtime
-automations must set their agent-turn model to the generated `background` alias; a
-missing job override otherwise inherits the agent model. Existing jobs are inspected
-and updated through the native automations tool, not rewritten by Nix or a database
-script. Keep their schedule, ownership, delivery and task text unchanged.
-
-For verification, evaluate the flake gate and validate the rendered native config.
-After nod activates it, verify the managed regular file, retained personal files,
-actual child model and task result, automation model overrides, and native prompt
-injection. Subscription allowance and useful parallel throughput require measurement
-on real tasks; a schema check does not establish either.
-
-
-Browser and native-app Talk use OpenAI `gpt-live-1` with voice `marin` through the Gateway-owned
-realtime relay. The relay supports Android and the browser without exposing the Platform key to
-clients. GPT-Live delegates work to the interactive agent through `agent-consult`.
-The speech locale is German and speech interruption is enabled. Non-realtime speech playback retains
-OpenRouter `google/gemini-3.1-flash-tts-preview` with voice `Kore` as its configured provider.
-Client microphone permission, audio playback and billable voice sessions require an actual client
-session to verify.
-
-Gateway data participates in the host's Restic backup.
-The gateway can launch headless Chromium with its own persistent `openclaw` browser profile.
-Browser routing prefers the gateway; an explicit node selection uses that device's browser proxy.
-Server nodes also provide headless Chromium with a persistent `openclaw` profile, launched on demand.
-Graphical nodes provide a separate managed Google Chrome profile (`openclaw`) and an attach-only
-`user` profile for the primary user's existing Chrome session. The latter uses OpenClaw's packaged
-Chrome DevTools MCP and requires remote debugging enabled at `chrome://inspect/#remote-debugging`
-plus approval of Chrome's connection prompt. Managed PC browsers use the desktop session when
-available and OpenClaw's headless fallback otherwise. Browser control and CDP remain on loopback;
-node browser requests travel through the authenticated node connection.
-Inspect the service with `journalctl -u openclaw-gateway`; administrative CLI operations run as the
-service account through `sudo openclaw-gateway-admin <command>` on the gateway host.
-
-`my.features.services.openclaw.node` enables a native Home Manager user service on `cld-edge-01`,
-`hom-srv-01`, `hom-wrk-01` and `mob-nb-01`. The gateway host runs no node service. Each node's
-gateway endpoint derives from the fleet's unique enabled gateway. Each node
-keeps its own pairing identity under `~/.local/state/openclaw-node`, separate from other OpenClaw
-profiles. The ingress host resolves the gateway name to its inventory public IPv4 address locally,
-so its own node has a distinguishable client address at the trusted proxy boundary. The node runs
-with the primary user's filesystem permissions. Enrollment uses a new,
-single-use URL for each device:
-
-```bash
-# On cld-ops-01:
-sudo openclaw-gateway-admin devices join-code
-# On the target PC, as its primary user:
-openclaw-node-connect '<join-url>'
-```
-
-The helper takes exactly one join URL or setup code: `--help` and any other flag print the usage
-and exit without touching the service. It stops the node unit for the duration of the enrollment -
-a foreground node and the service share the state directory - and runs itself in a transient scope
-beside the unit, so that stop cannot interrupt the enrollment. After enrollment, stop the
-foreground connection with Ctrl-C; the helper starts the Home Manager service using the saved
-device credential. Inspect it with `systemctl --user status openclaw-node` and
-`journalctl --user -u openclaw-node`.
-The phone uses the central gateway's Control UI; mobile node enrollment uses the platform's
-companion app and exposes that platform's supported device capabilities. Office computers enroll
-against the same gateway with their platform's node host. A device outside the mesh uses the same
-public TLS endpoint and requires no inbound node port.
-
-The official flake pins OpenClaw `2026.10.4`. Native node session hosting uses managed workspaces
-in this release; the newer existing-device-folder picker is not included. Node identity and
-pairing credentials remain runtime-owned; Nix owns the services, node hosting consent and settings.
-
-Node file access is fleet-wide and deliberate. The File Transfer plugin classifies all six of its
-node commands as dangerous, so no platform default carries them and `gateway.nodes.commands.allow`
-names each one; the plugin's path policy admits `/**` for reads and writes on every paired node,
-follows symlinks and takes no per-call approval, because the Nix-owned config file is immutable and
-cannot persist a standing grant. The plugin builds directory archives with the hardcoded FHS path
-`/usr/bin/tar`, which the node materialises from the Nix store. The gateway host runs no node
-service, so this scope never reaches the gateway's own state directory.
-
-The two personal computers also capture from their attached camera. Their nodes enable the Linux
-node plugin's camera capability, carry FFmpeg on the node service PATH and belong to the `video`
-group for `/dev/video*`; `gateway.nodes.commands.allow` carries `camera.snap` and `camera.clip`,
-while `camera.list` is a Linux plugin default. A clip carries the default audio source unless the
-caller disables audio, so camera access includes the microphone. Computer control stays off: the
-bundled CUA driver implements X11 only, and the fleet's Niri session is native Wayland, so an
-enabled provider would advertise `screen.snapshot` and `computer.act` and refuse every call.
-Desktop screenshots on those hosts run through shell execution instead.
 
 ## OpenChamber workspaces
 
@@ -541,7 +275,7 @@ settings API, so avoid simultaneous device edits during activation or enrollment
 after migration to release its old SSH sessions.
 
 Go subscriptions are independent of device enrollment. They are listed in
-`inventory/opencode-subscriptions.nix`, shared with OpenClaw; the personal-computer role selects the
+`inventory/opencode-subscriptions.nix`; the personal-computer role selects the
 list through `subscriptions`, and the two headless server hosts select it in their own configuration.
 The `openchamber-accounts` oneshot runs as the primary user at boot and when its declaration or SOPS
 keys change. It reconciles OpenCode's own credential store with the supported `auth list`,
@@ -564,8 +298,9 @@ active credential belongs to a credential integration, not an individual session
 its Console as `opencode` and its Go plan as `opencode-go`; which of the two carries the declared
 keys depends on the provider catalog the device knows, so the reconciliation follows the existing
 store instead of naming one. Switching changes the account used by that integration. A separate
-fallback model is an interactive preference; the feature does not configure one. OpenClaw and the
-OpenChamber runtimes consume the same subscription limits and maintain independent cooldowns.
+fallback model is an interactive preference; the feature does not configure one. OpenChamber
+runtimes on different devices consume the same subscription limits and maintain independent
+cooldowns.
 
 The pinned OpenChamber v2.8.0 does not include OpenCode's `provider.go-limit` in either failover
 boundary by itself. `features/dev/openchamber/patch-limit-failover.py` adds it to the server

@@ -57,7 +57,7 @@ in
         };
         garbage-collection = {
           interval = "12 hours";
-          default-retention-period = "90 days";
+          default-retention-period = "30 days";
         };
       };
     };

@@ -31,19 +31,7 @@
 
   my.features.services.attic.server.enable = true;
 
-  my.features.services.openclaw.gateway = {
-    enable = true;
-    model = "openai/gpt-6.1-sol";
-    subagentModel = "opencode-go/deepseek-v4.1-flash";
-    adminSudo = true;
-    # Background learning is off by explicit request: Workshop skills are kept
-    # and remain usable, but the agent no longer saves, updates or archives them
-    # on its own. Nothing is deleted by this setting.
-    settings.skills.workshop.autonomous.mode = "off";
-    opencodeSubscriptions = import ../../inventory/opencode-subscriptions.nix;
-  };
-
-  # The gateway host is the fleet's control plane, so it runs the GitOps
+  # The host is the fleet's control plane, so it runs the GitOps
   # reconciler: it tracks main, deploys by drift, rolls back unhealthy hosts
   # and deploys itself last. Pushing to main is therefore the deploy button,
   # which is why main still needs review before a merge.
