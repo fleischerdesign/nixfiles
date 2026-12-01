@@ -82,6 +82,7 @@ pkgs.runCommand "openchamber-fleet-check"
       'fleet_download',
       'fleet_exec',
       'fleet_fetch',
+      'fleet_gc',
       'fleet_hosts',
       'fleet_job_cancel',
       'fleet_job_status',
