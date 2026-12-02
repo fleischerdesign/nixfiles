@@ -22,7 +22,7 @@ let
       { ${cfg.defaultHost} = cfg.serverPeers.${cfg.defaultHost}; }
     else
       cfg.serverPeers;
-  plan = pkgs.writeText "openchamber-fleet.json" (
+  plan = pkgs.writeText "tug.json" (
     builtins.toJSON {
       host = osConfig.networking.hostName;
       peers = if cfg.serverOnlyClients then { } else cfg.peers;
@@ -30,7 +30,7 @@ let
     }
   );
   pair = pkgs.writeShellApplication {
-    name = "openchamber-fleet-pair";
+    name = "tug-pair";
     runtimeInputs = [ pkgs.openssh ];
     text = ''
       exec ${pkgs.python3}/bin/python ${file ./pair.py} ${plan} "$@"
@@ -120,15 +120,15 @@ in
     home.sessionVariables = {
       ELECTRON_OZONE_PLATFORM_HINT = "auto";
       CHROME_DEVEL_SANDBOX = "${cfg.packages.desktop}/share/openchamber/chrome-sandbox";
-      FLEET_AGENT_PATH = "/run/current-system/sw/bin/fleet-agent";
-      FLEET_SSH_PATH = "${pkgs.openssh}/bin/ssh";
+      TUG_AGENT_PATH = "/run/current-system/sw/bin/tug-agent";
+      TUG_SSH_PATH = "${pkgs.openssh}/bin/ssh";
     };
 
     systemd.user.services.openchamber-enrollment = {
       Unit.Description = "Enroll declared OpenChamber desktop peers";
       Service = {
         Type = "oneshot";
-        ExecStart = "${pair}/bin/openchamber-fleet-pair";
+        ExecStart = "${pair}/bin/tug-pair";
         Environment = "XDG_CONFIG_HOME=${config.xdg.configHome}";
         TimeoutStartSec = 120;
         UMask = "0077";
@@ -143,20 +143,20 @@ in
       Install.WantedBy = [ "timers.target" ];
     };
 
-    systemd.user.services.openchamber-fleet-extension = lib.mkIf (cfg.role != "server") {
+    systemd.user.services.tug-extension = lib.mkIf (cfg.role != "server") {
       Unit = {
-        Description = "Install the Fleet OpenChamber runtime extension";
+        Description = "Install the Tug OpenChamber runtime extension";
         After = [ "graphical-session.target" ];
       };
       Service = {
         Type = "oneshot";
         TimeoutStartSec = 60;
-        ExecStart = "${cfg.packages.fleetInstaller}/bin/openchamber-fleet-extension-install --mode desktop --settings-file ${lib.escapeShellArg "${config.xdg.configHome}/openchamber/settings.json"} --extension ${lib.escapeShellArg "${cfg.packages.fleetExtension}"} --timeout 30";
+        ExecStart = "${cfg.packages.tugInstaller}/bin/tug-extension-install --mode desktop --settings-file ${lib.escapeShellArg "${config.xdg.configHome}/openchamber/settings.json"} --extension ${lib.escapeShellArg "${cfg.packages.tugExtension}"} --timeout 30";
       };
       Install.WantedBy = [ "graphical-session.target" ];
     };
-    systemd.user.timers.openchamber-fleet-extension = lib.mkIf (cfg.role != "server") {
-      Unit.Description = "Retry the Fleet runtime extension install when OpenChamber starts";
+    systemd.user.timers.tug-extension = lib.mkIf (cfg.role != "server") {
+      Unit.Description = "Retry the Tug runtime extension install when OpenChamber starts";
       Timer = {
         OnStartupSec = "1m";
         OnUnitInactiveSec = "5m";

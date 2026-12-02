@@ -54,8 +54,8 @@
       inputs.nixpkgs.follows = "nixpkgs-unstable";
     };
 
-    openchamber-fleet = {
-      url = "github:fleischerdesign/openchamber-fleet/v0.15.0";
+    tug = {
+      url = "github:fleischerdesign/tug/v0.16.0";
     };
 
     nod = {

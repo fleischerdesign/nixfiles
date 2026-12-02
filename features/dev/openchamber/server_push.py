@@ -22,7 +22,7 @@ def push(port, password_path, plan):
             print(f'OpenChamber token for {name} failed ({type(error).__name__})', file=sys.stderr)
             continue
         command = 'bash -lc ' + shell_quote(
-            'exec openchamber-fleet-pair --set-server-token ' + host)
+            'exec tug-pair --set-server-token ' + host)
         result = subprocess.run(
             ['ssh', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=5',
              '-p', str(desktop['sshPort']), desktop['user'] + '@' + desktop['address'], command],

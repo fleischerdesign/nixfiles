@@ -71,6 +71,6 @@ plugins belong in OpenChamber's Plugins settings or in an extension's `opencodeP
 The `fleet-session-journal` package is the panel-less fixture: it ships only a local service and a
 `sessionEvents` subscription.
 
-Fleet is deliberately not in this directory. It is a runtime extension installed and approved by
-the `openchamber-fleet-extension` services; keeping it out of the app build is what lets a Fleet
+Tug is deliberately not in this directory. It is a runtime extension installed and approved by
+the `tug-extension` services; keeping it out of the app build is what lets a Tug
 bump update only the extension instead of rebuilding and re-copying the OpenChamber core.

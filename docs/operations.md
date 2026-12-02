@@ -232,7 +232,7 @@ server, not locally; `local` remains only as the offline fallback.
 Enrollment runs server → desktop, because desktops do not have a primary-user SSH path to the
 servers while servers do. `openchamber-server-enroll` (oneshot at boot, then every ten minutes) mints
 one client token per declared desktop through the server's UI password and delivers it over SSH as
-the primary user; `openchamber-fleet-pair --set-server-token` verifies it against
+the primary user; `tug-pair --set-server-token` verifies it against
 `/api/config/settings` and writes the host entry. Tokens travel over stdin, never argv or logs, and a
 removed desktop is revoked through the existing pending-revocation path.
 
@@ -250,7 +250,7 @@ one-time QR/link for a desktop or phone; the client imports it in Settings → R
 desktop helper `openchamber-mobile-pair` does the same for a phone connecting to a desktop. Pairing
 links are single-use secrets and are never written into the Nix store.
 
-Native device tokens connect desktops directly over WireGuard. `openchamber-fleet-pair --issue`
+Native device tokens connect desktops directly over WireGuard. `tug-pair --issue`
 runs on the target over the existing operator SSH identity and creates one `desktop` client token
 through the target's local admin API (`POST /api/client-auth/clients`); the source stores that token
 in `desktopHosts`. Only initial enrollment uses SSH. Before issuing, the target ensures its own
@@ -330,31 +330,31 @@ treat their code and data as trusted configuration. `fleet-opencode-tools` is th
 `contributes.opencodePlugin` fixture: it adds the `fleet_runtime` tool through the managed OpenCode
 config while the extension is enabled, and removes it when the extension is disabled.
 
-Fleet is a normal OpenChamber runtime extension, not a built-in. The `openchamber-fleet` input
-provides its portable `extensions/openchamber` package unchanged (ID `openchamber-fleet`); the
+Tug is a normal OpenChamber runtime extension, not a built-in. The `tug` input
+provides its portable `extensions/openchamber` package unchanged (ID `tug`); the
 OpenChamber core is built without it. After the runtime is up, a server system service installs and
 approves it through OpenChamber's official `/api/guests` install and capabilities routes; a desktop
 user service does the same with the local app's client token. That desktop unit treats an app that is
 not running yet as a deferred retry, so a headless switch does not fail Home Manager activation; its
 timer installs the extension when the app starts. The installer approves exactly the capabilities the
 package requests, so a version that widens its scope shows as needs-approval until the system
-deploys the new package. Because the extension is not part of the app build, a Fleet
+deploys the new package. Because the extension is not part of the app build, a Tug
 version bump changes only the small extension path and does not rebuild the OpenChamber core.
-Every OpenChamber host also installs the `fleet` CLI and `fleet-agent`; `FLEET_AGENT_PATH` names the
-stable system profile binary and `FLEET_SSH_PATH` names the packaged OpenSSH client.
-Hosts are machine-level in `$XDG_CONFIG_HOME/openchamber-fleet/hosts.json`; a project states what it
+Every OpenChamber host also installs the `tug` CLI and `tug-agent`; `TUG_AGENT_PATH` names the
+stable system profile binary and `TUG_SSH_PATH` names the packaged OpenSSH client.
+Hosts are machine-level in `$XDG_CONFIG_HOME/tug/hosts.json`; a project states what it
 needs in `workspaces/<project-id>.json`. `requires` names tags every host must carry, and the
 optional `hosts` array is an allowlist for exceptions; without it the project uses every host in the
-registry, so it never duplicates the machine list. A project file is optional: an unconfigured
-project derives a safe workspace with `.git`, `.direnv/` and `result*` excludes and a replica id
-per checkout. A host's optional `allow` list limits it to `workspace`, `scratch` or `transfer`
-operations; tags remain suitability, not authorization. The panel edits both local documents and
-shows which hosts are eligible; nothing is written into the repository. A legacy `fleet.json`
-is still read until the split project configuration exists; it is not required and `fleet init` no
-longer writes it. A chat without a project uses OpenChamber's internal chat-data directory: Fleet
-loads the project from `defaults.json` (`fleet default /home/philipp/dev/nixfiles`), so the tools work
+registry, so it never duplicates the machine list. A project file is required: without one the
+controller reports `CONFIG_MISSING` and `tug init` creates it. Excludes are explicit; there is no
+implicit `.git`, `.direnv/` or `result*` baseline and no synthesized workspace. A host's optional
+`allow` list limits it to `workspace`, `scratch` or `transfer` operations; tags remain suitability,
+not authorization. The panel edits both local documents and shows which hosts are eligible; nothing
+is written into the repository. A legacy `fleet.json` or `tug.json` is migrated by `tug init`;
+neither is written. A chat without a project uses OpenChamber's internal chat-data directory: Tug
+loads the project from `defaults.json` (`tug default /home/philipp/dev/nixfiles`), so the tools work
 there too. Without a default it shows “No project selected”; a real unconfigured project still
-reports `config-missing` rather than borrowing the default. `fleet_hosts` lists the global host
+reports `CONFIG_MISSING` rather than borrowing the default. `tug_hosts` lists the global host
 registry even without a project.
 
 Personal OpenCode directives live in `user/philipp/opencode/directives/*.md`. Home Manager combines
@@ -366,29 +366,29 @@ not in a UI rewrite of the file. The global `~/.config/opencode/AGENTS.md` remai
 file edited by OpenChamber's Settings → Behavior page, while the repository `AGENTS.md` stays
 project-owned.
 
-The agent tools are `fleet_run`, `fleet_status`, `fleet_sync`, `fleet_exec`, `fleet_fetch`,
-`fleet_upload`, `fleet_download`, `fleet_hosts`, `fleet_jobs`, `fleet_job_status`,
-`fleet_job_cancel` and `fleet_recover`. `fleet_run` is the normal path: it synchronizes when the
+The agent tools are `tug_run`, `tug_status`, `tug_sync`, `tug_exec`, `tug_fetch`,
+`tug_upload`, `tug_download`, `tug_hosts`, `tug_jobs`, `tug_job_status`,
+`tug_job_cancel`, `tug_recover` and `tug_gc`. `tug_run` is the normal path: it synchronizes when the
 local tree changed, then executes, with `sync: auto` as the default and
 `sync: never|plan|apply` available to the agent per call. There is no user-facing sync switch.
-Hosts can carry tags, and `fleet_run` accepts `host: auto` with requirements; the agent chooses the
+Hosts can carry tags, and `tug_run` accepts `host: auto` with requirements; the agent chooses the
 machine. A projectless chat uses an explicit `target: "scratch"` for remote-only work; scratch is a
-private per-session remote directory without a source, manifest or generation. `fleet_upload` and
-`fleet_download` move one regular file at a time with streaming, SHA-256 verification, atomic
+private per-session remote directory without a source, manifest or generation. `tug_upload` and
+`tug_download` move one regular file at a time with streaming, SHA-256 verification, atomic
 publish and no overwrite by default. Uploads go only into scratch; downloads read scratch or an
 existing replica. Status, fetch and sync plan are read-only and never create a replica. A sync plan
-returns a `planToken`; `fleet_sync --apply` refuses a different plan with `PLAN_STALE`.
-`fleet_run`/`fleet_exec` with `background: true` return a job id and resume the
-same session via OpenCode's official synthetic-message API when the job finishes; `fleet_jobs` lists
-the session's jobs and `fleet_job_status` returns their tails. `fleet_run` evaluates the combined
-sync-and-run descriptor under `fleet.run` and the exact command under OpenCode's `shell` permission;
-raw `fleet_exec` uses `fleet.exec` and `shell`. Fetch evaluates `edit` and `external_directory`, and
-sync apply/recovery use dedicated Fleet actions. Background jobs run in a detached supervisor
+returns a `planToken`; `tug_sync --apply` refuses a different plan with `PLAN_STALE`.
+`tug_run`/`tug_exec` with `background: true` return a job id and resume the
+same session via OpenCode's official synthetic-message API when the job finishes; `tug_jobs` lists
+the session's jobs and `tug_job_status` returns their tails. `tug_run` evaluates the combined
+sync-and-run descriptor under `tug.run` and the exact command under OpenCode's `shell` permission;
+raw `tug_exec` uses `tug.exec` and `shell`. Fetch evaluates `edit` and `external_directory`, and
+sync apply/recovery use dedicated Tug actions. Background jobs run in a detached supervisor
 launched by the extension service; it owns the SSH connection and writes records under
-`~/.local/state/openchamber-fleet`, so an OpenCode runtime restart or plugin reload leaves the job
+`~/.local/state/tug`, so an OpenCode runtime restart or plugin reload leaves the job
 running. An OpenChamber service stop or machine reboot interrupts it; the remote agent kills the
-process group when the SSH session closes. Without the service (npm-only plugin) or with
-`FLEET_SUPERVISOR=off`, jobs fall back to the runtime-bound path and report `supervised: false`.
+process group when the SSH session closes. Without the service (plugin-only install) or with
+`TUG_SUPERVISOR=off`, jobs fall back to the runtime-bound path and report `supervised: false`.
 The supervisor has no listener and no new credential; its state directory is `0700` and its files
 are `0600`. A service upgrade replaces an idle supervisor of another version; while a job is active
 the old supervisor keeps running and the handover is deferred until it is idle.

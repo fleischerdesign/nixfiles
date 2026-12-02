@@ -476,25 +476,6 @@
         "type": "github"
       }
     },
-    "openchamber-fleet": {
-      "inputs": {
-        "nixpkgs": "nixpkgs_3"
-      },
-      "locked": {
-        "lastModified": 1796225808,
-        "narHash": "sha256-dkuw7JpNGek/f8P0IBD4v6/w/CzuKgci9whGoCEG8hU=",
-        "owner": "fleischerdesign",
-        "repo": "openchamber-fleet",
-        "rev": "f35701a5b187cdad230dfc99259fe7e558fa67c2",
-        "type": "github"
-      },
-      "original": {
-        "owner": "fleischerdesign",
-        "ref": "v0.15.0",
-        "repo": "openchamber-fleet",
-        "type": "github"
-      }
-    },
     "opencode": {
       "inputs": {
         "nixpkgs": "nixpkgs_2"
@@ -546,10 +527,10 @@
         "nixvim": "nixvim",
         "nod": "nod",
         "openchamber": "openchamber",
-        "openchamber-fleet": "openchamber-fleet",
         "portfolio": "portfolio",
         "sops-nix": "sops-nix",
         "spicetify-nix": "spicetify-nix",
+        "tug": "tug",
         "vyrx-landing": "vyrx-landing",
         "yapfast": "yapfast"
       }
@@ -733,6 +714,25 @@
       "original": {
         "owner": "numtide",
         "repo": "treefmt-nix",
+        "type": "github"
+      }
+    },
+    "tug": {
+      "inputs": {
+        "nixpkgs": "nixpkgs_3"
+      },
+      "locked": {
+        "lastModified": 1796244322,
+        "narHash": "sha256-JVhBpWKmur90quNx2HZ4FUJNSwc3vvcL7G8FflHGNnc=",
+        "owner": "fleischerdesign",
+        "repo": "tug",
+        "rev": "846723914ff5493a06e081cc5f60143840a0241d",
+        "type": "github"
+      },
+      "original": {
+        "owner": "fleischerdesign",
+        "ref": "v0.16.0",
+        "repo": "tug",
         "type": "github"
       }
     },

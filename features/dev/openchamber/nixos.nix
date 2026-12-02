@@ -35,18 +35,18 @@ let
     )
   );
   accountUnit = "openchamber-accounts";
-  fleetController = inputs.openchamber-fleet.packages.${pkgs.stdenv.hostPlatform.system}.controller;
-  fleetAgent = inputs.openchamber-fleet.packages.${pkgs.stdenv.hostPlatform.system}.fleet-agent;
-  fleetIroh = inputs.openchamber-fleet.packages.${pkgs.stdenv.hostPlatform.system}.fleet-iroh;
-  fleetExtension = inputs.openchamber-fleet.packages.${pkgs.stdenv.hostPlatform.system}.extension;
-  fleetInstaller = import ./fleet-installer.nix { inherit pkgs; };
+  tugController = inputs.tug.packages.${pkgs.stdenv.hostPlatform.system}.controller;
+  tugAgent = inputs.tug.packages.${pkgs.stdenv.hostPlatform.system}.tug-agent;
+  tugIroh = inputs.tug.packages.${pkgs.stdenv.hostPlatform.system}.tug-iroh;
+  tugExtension = inputs.tug.packages.${pkgs.stdenv.hostPlatform.system}.extension;
+  tugInstaller = import ./tug-installer.nix { inherit pkgs; };
   packages =
     import ./package.nix {
       inherit lib pkgs;
       upstream = inputs.openchamber.packages.${pkgs.stdenv.hostPlatform.system};
     }
     // {
-      inherit fleetExtension fleetInstaller;
+      inherit tugExtension tugInstaller;
     };
   serverCommand = pkgs.writeShellScript "openchamber-server" ''
     set -eu
@@ -350,8 +350,8 @@ in
         OnUnitInactiveSec = "10m";
       };
     };
-    systemd.services.openchamber-fleet-extension = lib.mkIf hasServer {
-      description = "Install the Fleet OpenChamber runtime extension";
+    systemd.services.tug-extension = lib.mkIf hasServer {
+      description = "Install the Tug OpenChamber runtime extension";
       wantedBy = [ "multi-user.target" ];
       after = [ "openchamber-server.service" ];
       wants = [ "openchamber-server.service" ];
@@ -359,10 +359,10 @@ in
         Type = "oneshot";
         RemainAfterExit = true;
         TimeoutStartSec = 300;
-        ExecStart = "${fleetInstaller}/bin/openchamber-fleet-extension-install --mode server --port ${toString cfg.server.port} --password-file ${lib.escapeShellArg serverPasswordFile} --extension ${lib.escapeShellArg "${fleetExtension}"} --timeout 240";
+        ExecStart = "${tugInstaller}/bin/tug-extension-install --mode server --port ${toString cfg.server.port} --password-file ${lib.escapeShellArg serverPasswordFile} --extension ${lib.escapeShellArg "${tugExtension}"} --timeout 240";
       };
     };
-    systemd.timers.openchamber-fleet-extension = lib.mkIf hasServer {
+    systemd.timers.tug-extension = lib.mkIf hasServer {
       wantedBy = [ "timers.target" ];
       timerConfig = {
         OnBootSec = "3m";
@@ -384,8 +384,8 @@ in
       environment = {
         HOME = primaryHome;
         XDG_CONFIG_HOME = "${primaryHome}/.config";
-        FLEET_AGENT_PATH = "/run/current-system/sw/bin/fleet-agent";
-        FLEET_SSH_PATH = "${pkgs.openssh}/bin/ssh";
+        TUG_AGENT_PATH = "/run/current-system/sw/bin/tug-agent";
+        TUG_SSH_PATH = "${pkgs.openssh}/bin/ssh";
       }
       // lib.optionalAttrs cfg.claudeCode.enable {
         OPENCODE_CLAUDE_PATH = "${pkgs.claude-code}/bin/claude";
@@ -405,11 +405,11 @@ in
       };
     };
     environment.systemPackages = [
-      fleetAgent
-      fleetController
+      tugAgent
+      tugController
       # Controller-side helper for the iroh transport. The extension resolves
-      # `fleet-iroh` from PATH; /run/current-system/sw/bin is on it.
-      fleetIroh
+      # `tug-iroh` from PATH; /run/current-system/sw/bin is on it.
+      tugIroh
     ]
     ++ lib.optionals hasServer [
       packages.server

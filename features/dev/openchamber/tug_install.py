@@ -1,4 +1,4 @@
-"""Install or update the Fleet runtime extension through the official OpenChamber API.
+"""Install or update the Tug runtime extension through the official OpenChamber API.
 
 The extension is a normal folder install. This script only uses the local OpenChamber HTTP API:
 the desktop app's client token, or a client token minted from the headless server's UI password.
@@ -14,9 +14,10 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-EXTENSION_ID = 'openchamber-fleet'
-CLIENT_LABEL = 'nixfiles-fleet-extension'
-CLIENT_DEDUPE = 'nixfiles-fleet-extension'
+EXTENSION_ID = 'tug'
+LEGACY_EXTENSION_IDS = ('openchamber-fleet',)
+CLIENT_LABEL = 'nixfiles-tug-extension'
+CLIENT_DEDUPE = 'nixfiles-tug-extension'
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -162,6 +163,14 @@ def install(base, token, extension, version):
 
     if sorted(row.get('capabilities', {}).get('requested', [])) != sorted(granted):
         raise ApiFailure(500, 'not-approved', f'{EXTENSION_ID} is still not fully approved')
+
+    # The pre-rename extension used a different id and cannot be replaced in place.
+    for legacy in LEGACY_EXTENSION_IDS:
+        if find_guest(catalog, legacy) is not None:
+            request(base, f'/api/guests/{legacy}', token, method='DELETE')
+            catalog = request(base, '/api/guests', token).get('guests', [])
+            if find_guest(catalog, legacy) is not None:
+                raise ApiFailure(500, 'not-removed', f'legacy extension {legacy} is still installed')
     return row
 
 

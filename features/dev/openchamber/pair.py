@@ -221,7 +221,7 @@ def reconcile(plan):
                 if request(base, '/health').get('runtime') != 'desktop':
                     raise ValueError('Not a desktop runtime')
                 command = 'bash -lc ' + shlex.quote(
-                    'exec openchamber-fleet-pair --issue ' + plan['host'])
+                    'exec tug-pair --issue ' + plan['host'])
                 result = subprocess.run(['ssh', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=4',
                                          '-p', str(peer['sshPort']), peer['user']+'@'+peer['address'],
                                          command],

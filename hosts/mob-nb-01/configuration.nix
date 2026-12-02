@@ -5,7 +5,7 @@
     ./hardware-configuration.nix
     ./hardware-specific.nix
     ../../roles/notebook.nix
-    inputs.openchamber-fleet.nixosModules.fleet-connector
+    inputs.tug.nixosModules.tug-connector
   ];
 
   networking.hostName = "mob-nb-01";
@@ -35,7 +35,7 @@
   # iroh transport for the fleet controller on hom-srv-01. Sessions run as
   # philipp so they see the same home, replicas and toolchain as SSH. The
   # allowlist pins the controller endpoint; there is no trust on first use.
-  services.openchamber-fleet-connector = {
+  services.tug-connector = {
     enable = true;
     user = "philipp";
     group = "users";

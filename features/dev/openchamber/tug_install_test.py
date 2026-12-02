@@ -1,4 +1,4 @@
-"""Fixture test for the Fleet runtime-extension installer.
+"""Fixture test for the Tug runtime-extension installer.
 
 The mock models only the API routes the installer calls. OpenChamber's own tests own the real HTTP
 surface; this checks that the installer installs, approves, is idempotent and never prints secrets.
@@ -12,7 +12,7 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-EXTENSION_ID = 'openchamber-fleet'
+EXTENSION_ID = 'tug'
 REQUESTED = ['opencodePlugin', 'service']
 TOKEN = 'oc_client_test'
 PASSWORD = 'test-password'
@@ -20,6 +20,7 @@ PASSWORD = 'test-password'
 
 class State:
     installed = None
+    legacy = False
     requests = []
 
     def requested(self):
@@ -67,7 +68,18 @@ class Handler(BaseHTTPRequestHandler):
             if not self.authorized():
                 return self.send_json(401, {'error': 'unauthorized'})
             guests = [self.state.row()] if self.state.installed else []
+            if self.state.legacy:
+                guests.append({'id': 'openchamber-fleet', 'version': '0.15.0', 'enabled': True})
             return self.send_json(200, {'guests': guests, 'opencodePlugins': {}})
+        return self.send_json(404, {'error': 'not-found'})
+
+    def do_DELETE(self):
+        self.state.requests.append(('DELETE', self.path))
+        if not self.authorized():
+            return self.send_json(401, {'error': 'unauthorized'})
+        if self.state.legacy and self.path == '/api/guests/openchamber-fleet':
+            self.state.legacy = False
+            return self.send_json(200, {'ok': True})
         return self.send_json(404, {'error': 'not-found'})
 
     def do_POST(self):
@@ -141,6 +153,7 @@ def main():
     password.write_text(PASSWORD + '\n', encoding='utf-8')
 
     try:
+        state.legacy = True
         first = run(installer, port, extension, password)
         if first.returncode != 0:
             print('installer requests:', state.requests, file=sys.stderr)
@@ -148,6 +161,8 @@ def main():
             raise AssertionError(f'first install failed: {first.stderr}')
         if state.installed is None:
             raise AssertionError('installer did not install the extension')
+        if state.legacy:
+            raise AssertionError('installer did not remove the pre-rename extension')
         if Path(state.installed['path']) != extension.resolve():
             raise AssertionError(f'wrong install path: {state.installed["path"]}')
         if sorted(state.installed['granted']) != sorted(REQUESTED):
@@ -239,5 +254,5 @@ if __name__ == '__main__':
     try:
         sys.exit(main())
     except AssertionError as error:
-        print(f'fleet installer test: {error}', file=sys.stderr)
+        print(f'tug installer test: {error}', file=sys.stderr)
         sys.exit(1)
