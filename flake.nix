@@ -55,7 +55,7 @@
     };
 
     openchamber-fleet = {
-      url = "github:fleischerdesign/openchamber-fleet/v0.14.0";
+      url = "github:fleischerdesign/openchamber-fleet/v0.15.0";
     };
 
     nod = {
