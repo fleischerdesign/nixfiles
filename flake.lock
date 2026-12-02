@@ -481,11 +481,11 @@
         "nixpkgs": "nixpkgs_3"
       },
       "locked": {
-        "lastModified": 1796224815,
-        "narHash": "sha256-LGIMo1C9WOQd7O+sVAfGJO6tdsJmK8jpootpqP9gAC4=",
+        "lastModified": 1796225808,
+        "narHash": "sha256-dkuw7JpNGek/f8P0IBD4v6/w/CzuKgci9whGoCEG8hU=",
         "owner": "fleischerdesign",
         "repo": "openchamber-fleet",
-        "rev": "696b43663efedab61387a92972c955e2b03f8c3c",
+        "rev": "f35701a5b187cdad230dfc99259fe7e558fa67c2",
         "type": "github"
       },
       "original": {
