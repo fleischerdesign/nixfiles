@@ -84,6 +84,7 @@ pkgs.runCommand "tug-check"
       'tug_fetch',
       'tug_gc',
       'tug_hosts',
+      'tug_init',
       'tug_job_cancel',
       'tug_job_status',
       'tug_jobs',
