@@ -41,7 +41,7 @@
     group = "users";
     createUser = false;
     allowlist = [
-      "fb31a1ca922f6b3f4773acfbf9080bc2cb82cc3a3c186e5a599f687adc9f8d44 hom-srv-01"
+      "5ce75b55e9fafeec4d0180f2d8e4259a679fa643df3c9130e39bcff61ee6b487 hom-srv-01"
     ];
     agentEnv = {
       HOME = "/home/philipp";
