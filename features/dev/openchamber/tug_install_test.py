@@ -246,7 +246,7 @@ def main():
         server.shutdown()
         server.server_close()
 
-    print('Fleet runtime-extension installer fixture passed')
+    print('Tug runtime-extension installer fixture passed')
     return 0
 
 
