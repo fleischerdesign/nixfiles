@@ -37,6 +37,7 @@ let
   accountUnit = "openchamber-accounts";
   fleetController = inputs.openchamber-fleet.packages.${pkgs.stdenv.hostPlatform.system}.controller;
   fleetAgent = inputs.openchamber-fleet.packages.${pkgs.stdenv.hostPlatform.system}.fleet-agent;
+  fleetIroh = inputs.openchamber-fleet.packages.${pkgs.stdenv.hostPlatform.system}.fleet-iroh;
   fleetExtension = inputs.openchamber-fleet.packages.${pkgs.stdenv.hostPlatform.system}.extension;
   fleetInstaller = import ./fleet-installer.nix { inherit pkgs; };
   packages =
@@ -406,6 +407,9 @@ in
     environment.systemPackages = [
       fleetAgent
       fleetController
+      # Controller-side helper for the iroh transport. The extension resolves
+      # `fleet-iroh` from PATH; /run/current-system/sw/bin is on it.
+      fleetIroh
     ]
     ++ lib.optionals hasServer [
       packages.server
