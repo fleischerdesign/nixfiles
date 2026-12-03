@@ -76,9 +76,11 @@
     );
   };
 
-  # Limit builders as well as host evaluations; OpenChamber's web builds can use several GiB each.
+  # One derivation at a time keeps the 15 GiB controller viable; cores=4 lets that derivation use
+  # every vCPU. This environment is the only source of these settings: a systemd drop-in under
+  # /run would shadow it, so a change here would look ineffective until the drop-in is gone.
   # Fixed-output npm fetches need network; ordinary derivations stay sandboxed.
-  systemd.services.nod-sync.environment.NIX_CONFIG = "max-jobs = 1\ncores = 2\nsandbox = relaxed";
+  systemd.services.nod-sync.environment.NIX_CONFIG = "max-jobs = 1\ncores = 4\nsandbox = relaxed";
 
   # The fleet declaration, typed by nod's `services.nod` module. The daemon
   # reads `config.services.nod.fleet` through the flake output; the provider
