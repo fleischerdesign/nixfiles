@@ -346,8 +346,9 @@ Hosts are machine-level in `$XDG_CONFIG_HOME/tug/hosts.json`; a project states w
 needs in `workspaces/<project-id>.json`. `requires` names tags every host must carry, and the
 optional `hosts` array is an allowlist for exceptions; without it the project uses every host in the
 registry, so it never duplicates the machine list. A project file is required: without one the
-controller reports `CONFIG_MISSING` and `tug init` creates it. Excludes are explicit; there is no
-implicit `.git`, `.direnv/` or `result*` baseline and no synthesized workspace. A host's optional
+controller reports `CONFIG_MISSING`; `tug init` or the `tug_init` tool creates it. Excludes are
+explicit; there is no implicit `.git`, `.direnv/` or `result*` baseline and no synthesized
+workspace. A host's optional
 `allow` list limits it to `workspace`, `scratch` or `transfer` operations; tags remain suitability,
 not authorization. The panel edits both local documents and shows which hosts are eligible; nothing
 is written into the repository. A legacy `fleet.json` or `tug.json` is migrated by `tug init`;
@@ -367,7 +368,7 @@ file edited by OpenChamber's Settings → Behavior page, while the repository `A
 project-owned.
 
 The agent tools are `tug_run`, `tug_status`, `tug_sync`, `tug_exec`, `tug_fetch`,
-`tug_upload`, `tug_download`, `tug_hosts`, `tug_jobs`, `tug_job_status`,
+`tug_upload`, `tug_download`, `tug_hosts`, `tug_init`, `tug_jobs`, `tug_job_status`,
 `tug_job_cancel`, `tug_recover` and `tug_gc`. `tug_run` is the normal path: it synchronizes when the
 local tree changed, then executes, with `sync: auto` as the default and
 `sync: never|plan|apply` available to the agent per call. There is no user-facing sync switch.

@@ -21,7 +21,7 @@ cause and prove it.
 
 ## How to work
 
-- Reproduce first. Read the logs, the failing output and the code path; on remote hosts use Fleet
+- Reproduce first. Read the logs, the failing output and the code path; on remote hosts use Tug
   with `target: scratch` for inspection or the workspace for this repository's code.
 - Rank hypotheses with the evidence for and against each, then run the single test that
   discriminates between them. Repeat until one cause explains every observation.

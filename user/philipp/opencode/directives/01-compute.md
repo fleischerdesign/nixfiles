@@ -17,11 +17,19 @@ after 24 hours unless the call sets `timeoutSeconds`. Start a server, watcher or
 to outlive your task, or set a longer timeout, only when the user asked for it, and report its
 host and job ID.
 
-A background job that `tug_jobs` does not list belongs to another session; so does any process
-you did not start. Do not cancel, kill or restart either on your own. If it is in your way,
-report what it is, where it runs and what it holds, and ask. "Free it" means stop it and leave
-it stopped: confirm it is gone and start nothing in its place. Ask about stopping and starting
-as separate questions; a "yes" approves only the one action you named.
+A background job that `tug_jobs` does not list belongs to an unrelated session; so does any
+process you did not start. Do not cancel, kill or restart those on your own. A job of a session
+below you is yours to steer: stop it when it works against the outcome you gave that session,
+and say what you stopped. If a foreign process is in your way, report what it is, where it runs
+and what it holds, and ask. "Free it" means stop it and leave it stopped: confirm it is gone and
+start nothing in its place. Ask about stopping and starting as separate questions; a "yes"
+approves only the one action you named.
+
+A checkout whose remote was renamed or re-spelled can lose its project file; `tug_run` and
+`tug_status` then report `CONFIG_MISSING`. When the checkout is clearly the same project,
+`tug_init` creates only the missing project file from the existing host registry with the
+excludes the project needs; it never writes into the repository. If it might be a different
+project, ask.
 
 A projectless OpenChamber chat uses the configured default workspace. If none is set, use
 `target: scratch` for work without a source tree, and ask which project is meant for source-tree
