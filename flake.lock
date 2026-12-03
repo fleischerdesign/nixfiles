@@ -722,16 +722,16 @@
         "nixpkgs": "nixpkgs_3"
       },
       "locked": {
-        "lastModified": 1796292434,
-        "narHash": "sha256-2qrVGt3je4emkqKbOFpVjPkg1j2qgRKIoo/QpxvgByU=",
+        "lastModified": 1796297650,
+        "narHash": "sha256-ds1C8W4PXYRnj+WiYobWFdbGlXAccJAAroFC2gcuafk=",
         "owner": "fleischerdesign",
         "repo": "tug",
-        "rev": "c8bb006e9692d6f7f2e5b55c73875a5af5f18081",
+        "rev": "413780464f7d5dfc0b003d84502af430a6ba4120",
         "type": "github"
       },
       "original": {
         "owner": "fleischerdesign",
-        "ref": "v0.16.3",
+        "ref": "v0.16.4",
         "repo": "tug",
         "type": "github"
       }
