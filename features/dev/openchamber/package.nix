@@ -20,7 +20,18 @@ let
       id = openchamber.id or panelId;
       expected = "openchamber-builtin-${name}";
     in
-    if builtins.match "[a-z][a-z0-9-]*" name == null then
+    # Tug and its former name are runtime extensions installed through the app's own catalog. As a
+    # built-in they would be copied into the core, where every extension update needs a rebuild and
+    # the runtime installer stops owning them. Catch it where the registry is composed.
+    if
+      builtins.elem name [
+        "fleet"
+        "openchamber-fleet"
+        "tug"
+      ]
+    then
+      throw "OpenChamber: ${name} is a runtime extension; it must not be built into the core"
+    else if builtins.match "[a-z][a-z0-9-]*" name == null then
       throw "OpenChamber: plugins/${name} must use a lowercase name with letters, digits and hyphens"
     else if (openchamber.apiVersion or null) != 1 then
       throw "OpenChamber: plugins/${name}/package.json must declare openchamber.apiVersion = 1"
