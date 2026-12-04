@@ -1,7 +1,7 @@
 {
   "name": "chrome-devtools-mcp",
-  "version": "1.14.0",
-  "srcHash": "sha256-bC6yvfxN0O12KAT+CGibjcIXu5NaWD4CN8nMNHzez4o=",
+  "version": "1.15.0",
+  "srcHash": "sha256-wffSD85ywWJN6wOBw6wagAm/v0pIAHz7HxorACIJ1uk=",
   "upstream": {
     "type": "npm",
     "package": "chrome-devtools-mcp"
