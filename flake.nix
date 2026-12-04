@@ -68,6 +68,12 @@
     yapfast = {
       url = "github:yapfast/yapfast/v0.3.0";
     };
+
+    # Luciole pins its own nixpkgs for its glycin and pixbuf overrides; following ours
+    # would build a combination upstream does not test.
+    luciole = {
+      url = "github:noctalia-dev/luciole/v1.0.0";
+    };
   };
 
   outputs =

@@ -1,4 +1,5 @@
-# Nautilus integration is a graphical preference, not part of the rclone engine.
+# GTK bookmarks are a graphical preference, not part of the rclone engine. Luciole and
+# GTK file dialogs read the same file.
 {
   config,
   lib,

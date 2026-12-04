@@ -25,7 +25,6 @@
     inkscape
     evince
     libreoffice
-    nautilus
     gnome-disk-utility
     bluetuith
     inputs.yapfast.packages.${pkgs.stdenv.hostPlatform.system}.default

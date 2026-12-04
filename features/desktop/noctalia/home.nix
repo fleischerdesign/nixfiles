@@ -36,6 +36,7 @@ in
     ./integrations/ghostty.nix
     ./integrations/gtk.nix
     ./integrations/hassio.nix
+    ./integrations/luciole.nix
     ./integrations/nvim.nix
 
     ./integrations/phone-operate.nix

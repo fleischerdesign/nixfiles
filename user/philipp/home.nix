@@ -51,7 +51,7 @@
     background = ../../media/wallpaper.jpg;
     showBatteryPercentage = true;
     favoriteApps = [
-      "org.gnome.Nautilus.desktop"
+      "dev.noctalia.luciole.desktop"
       "codium.desktop"
       "spotify.desktop"
       "google-chrome.desktop"

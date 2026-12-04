@@ -39,6 +39,8 @@
     # A host may override it, but the default is the session, not a per-host copy.
     niri.enable = lib.mkDefault true;
     noctalia.enable = lib.mkDefault true;
+    # The file manager is part of the desktop, not a host fact.
+    luciole.enable = lib.mkDefault true;
   };
 
   # The shell's Phone Operate plugin talks to KDE Connect, so the daemon and its ports are a

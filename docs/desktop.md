@@ -6,11 +6,11 @@
 ## 1. One graphical session per host
 
 A host runs at most one graphical session. A compositor or desktop environment registers that session; a
-shell running inside it does not, because two sessions would compete for the same seat. The invariant lives
-in the desktop contract: a desktop feature registers itself under `my.desktop.environments` when it is
-enabled, and the contract refuses a host where more than one has. The contract holds no list of the
-environments it knows, so adding a desktop is one feature and one host switch, never an edit to a central
-list.
+shell or file manager running inside it does not, because two sessions would compete for the same seat. The
+invariant lives in the desktop contract: a desktop feature registers itself under `my.desktop.environments`
+when it is enabled, and the contract refuses a host where more than one has. The contract holds no list of
+the environments it knows, so adding a desktop is one feature and one host switch, never an edit to a
+central list.
 
 `hom-wrk-01` and `mob-nb-01` run **Niri** with **Noctalia Shell**: every personal computer takes the same
 session from `roles/pc.nix`, and a host states only its output layout. `greetd` asks for credentials through
@@ -24,9 +24,10 @@ needs, which a direct start without credentials could never provide.
 |---|---|
 | Nixpkgs Niri module | the session services: xdg portals, gvfs, keyring, power profiles, NetworkManager, Bluetooth |
 | `contracts/desktop` | the one-session invariant, fed by the self-registration of the features |
-| `roles/pc.nix` | the session every personal computer runs and the service prerequisites of its shell |
+| `roles/pc.nix` | the session every personal computer runs, its shell's service prerequisites and the file manager switch |
 | `features/desktop/niri`, `features/desktop/noctalia` | the session, the compositor layout and the shell, including the background-effect projection |
-| `user/<name>/home.nix` | personal choices: wallpaper, palette, bar layout, favourites |
+| `features/desktop/luciole` | the file manager, its `inode/directory` handler and the FileChooser preference |
+| `user/<name>/home.nix` | personal choices: wallpaper, palette, bar layout, favourites, file-manager preferences |
 | host configuration | output layout and hardware facts |
 
 The system module sets only what the pinned Nixpkgs session modules do not. Re-stating `services.gvfs.enable`
@@ -42,8 +43,8 @@ than enabling a second user service; the shell opens no network port.
 Background effects are declared, not written as compositor rules: `my.desktop.effects` states which surface
 or window wants one and what it samples, and the Niri feature projects every entry into exactly one layer or
 window rule, so no entry names a compositor. One value, `my.desktop.surfaceOpacity`, decides how opaque every
-frosted surface paints its background, so bar, panels, notifications, OSD, dock and terminal cannot drift
-apart. The rules leave Niri usable without Noctalia.
+frosted surface paints its background, so bar, panels, notifications, OSD, dock, terminal and file manager
+cannot drift apart. The rules leave Niri usable without Noctalia.
 
 Noctalia reads the declarative `~/.config/noctalia/config.toml` and then overlays mutable settings in
 `~/.local/state/noctalia/settings.toml`, so interface changes take precedence over the declared defaults.
@@ -54,10 +55,10 @@ The shell feature owns every seam between itself and an application:
 application is enabled, so an application feature never names the shell - `checks/niri-noctalia.nix`
 enforces that with a grep over `features/`. Where an application does not own its own configuration (a Home
 Manager file is a store symlink and not writable), the selection is declared rather than left to a runtime
-hook: the Ghostty theme, the Niri include, the qt6ct colour scheme and the Neovim loader are declarations,
-while GTK, Btop and the KColorScheme consumer write their own files. The VS Code theme extension keeps a
-mutable extensions directory, because VS Code accepts a theme only inside its extension directory; the two
-files that identify the extension stay Home Manager-owned.
+hook: the Ghostty theme, the Niri include, the qt6ct colour scheme, the Luciole palette and the Neovim
+loader are declarations, while GTK, Btop and the KColorScheme consumer write their own files. The VS Code
+theme extension keeps a mutable extensions directory, because VS Code accepts a theme only inside its
+extension directory; the two files that identify the extension stay Home Manager-owned.
 
 One plugin needs a secret, the Home Assistant access token. It cannot live in a store file, so the feature
 generates the configuration, sops-nix renders it with the age identity of the user, and the file is linked at
@@ -83,7 +84,24 @@ it - both personal computers take the session from `roles/pc.nix`. Its Home Mana
 everywhere and inert where the feature is disabled, so a future host could run it without touching the Niri
 side.
 
-## 5. Browser and webapps
+## 5. File manager
+
+Luciole is the file manager on every personal computer. It is a native Wayland application from the
+Noctalia project, installed per user from the `luciole` flake input; `features/desktop/luciole` owns the
+application, the default `inode/directory` handler and the FileChooser portal preference, and `roles/pc.nix`
+enables it on every personal computer.
+
+The shell integration is a template, not a second configuration: Noctalia's built-in `luciole` template
+writes the current palette to `~/.config/luciole/colors.toml`, and Luciole reloads it live. The shell
+feature selects that template only while the file manager is installed. The declarative base sets
+`browser.color_scheme = "auto"`, because the generated file carries `[colors]` and no separate dark or
+light tables; settings changed in the UI are written to `settings.toml` and take precedence.
+
+Luciole reads the shared GTK bookmarks file (`~/.config/gtk-3.0/bookmarks`), so the rclone mounts that
+`user/philipp/rclone-bookmarks.nix` pins appear in its Places. Thumbnails on FUSE mounts are skipped by
+default (`thumbnail_policy = "local"`); a personal setting can include them.
+
+## 6. Browser and webapps
 
 `features/desktop/webapps` owns the desktop launchers; personal app declarations stay in
 `user/philipp/home.nix`. Each app inherits `defaultBrowser` unless it selects another engine; the personal
@@ -98,7 +116,7 @@ explicit overrides, unsupported isolation and MIME defaults, plus argument bound
 does not start a browser. After deployment, launch an app and confirm it opens an app window using the normal
 browser session - without deleting existing profiles.
 
-## 6. Remote mounts
+## 7. Remote mounts
 
 `features/system/rclone` owns provider-independent FUSE mounts and one systemd user service per named remote;
 only `roles/pc.nix` enables the host feature. Mounts live at `~/mounts/<name>` and neither sync the full
@@ -127,10 +145,10 @@ systemctl --user restart rclone-hom-srv-01.service
 ```
 
 Any future recursive home backup or indexer must exclude `~/mounts` - the mounts are not a backup and are not
-a POSIX administration interface. Nautilus bookmarks are a separate graphical integration that appends
-missing locations without replacing existing ones.
+a POSIX administration interface. GTK bookmarks are a separate graphical integration that appends missing
+locations without replacing existing ones; Luciole and GTK file dialogs read the same file.
 
-## 7. Verification
+## 8. Verification
 
 [`checks/niri-noctalia.nix`](../checks/niri-noctalia.nix) states properties, not a copy of the configuration,
 and runs for every host whose contract registration says Niri - the list is derived, so switching a host
@@ -142,4 +160,5 @@ The check validates the generated Niri KDL and Noctalia TOML of each host with t
 treats every Noctalia warning as a failure except the one the sandbox must produce.
 
 A graphical session is proven only on hardware: login, lock and unlock, keyring unlock, suspend and resume,
-external monitors, screen sharing, Bluetooth and brightness are exercised by the operator.
+external monitors, screen sharing, Bluetooth, brightness, the file manager and its file picker are exercised
+by the operator.

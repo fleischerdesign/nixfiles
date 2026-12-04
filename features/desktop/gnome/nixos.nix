@@ -27,14 +27,15 @@ in
         gnome-music
         gnome-weather
         showtime
+        nautilus
       ];
       example = lib.literalExpression "[ pkgs.epiphany ]";
       description = ''
         GNOME core apps this site does not install, fed verbatim to
         `environment.gnome.excludePackages`. The defaults are apps the fleet already covers
-        elsewhere or has no declared use for: Chrome replaces the browser, Google Workspace the
-        contacts, and maps/weather/music/video have no consumer. A site decision, not a per-host
-        one - override it where the fleet's needs change.
+        elsewhere or has no declared use for: Chrome replaces the browser, Luciole the file
+        manager, Google Workspace the contacts, and maps/weather/music/video have no consumer.
+        A site decision, not a per-host one - override it where the fleet's needs change.
       '';
     };
   };
