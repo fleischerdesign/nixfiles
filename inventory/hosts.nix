@@ -91,6 +91,22 @@ _: {
       ];
     };
 
+    # The tablet is the second roaming mobile client: same class as the phone, but with its own
+    # key and overlay address so either device can be revoked without touching the other.
+    mob-tb-01 = {
+      zone = "corp";
+      ipv4 = null; # Roaming: no LAN address, so it carries every delivered zone over the mesh.
+      gateway = null;
+      wireguardIpv4 = "10.10.100.41";
+      wireguardIpv6 = "fd10:1000:100::41";
+      wireguardPublicKey = "6iAgMJR8hhggU6MGWQFaXIezDhlqncCjqGNrgxkGEzo=";
+      hostType = "client";
+      excludedApplications = [
+        "com.google.android.gms"
+        "com.google.android.gsf"
+      ];
+    };
+
     # Embedded targets as specified in docs/embedded.md
     hom-rt-01 = {
       zone = "infra";

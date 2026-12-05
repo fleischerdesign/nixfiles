@@ -13,10 +13,13 @@
   # decide who owns a home directory.
   my.user.primary = "philipp";
 
-  # The workstation onboards the roaming phone clients: it renders their WireGuard configuration from
+  # The workstation onboards the roaming mobile clients: it renders their WireGuard configuration from
   # the topology and its own SOPS access, so the private key never has to be copied by hand. Scan it
   # from the rendered file (see docs/operations.md).
-  my.features.system.networking.wireguard.clientConfigs = [ "mob-ph-01" ];
+  my.features.system.networking.wireguard.clientConfigs = [
+    "mob-ph-01"
+    "mob-tb-01"
+  ];
 
   # Features
   my.features.dev.openchamber = {
