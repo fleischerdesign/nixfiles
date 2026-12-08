@@ -35,6 +35,13 @@ A projectless OpenChamber chat uses the configured default workspace. If none is
 `target: scratch` for work without a source tree, and ask which project is meant for source-tree
 work. Do not set a global default from a chat.
 
+Scratch files live on the host, not in your local tree. Read, write and edit them with
+`tug_read`, `tug_write` and `tug_edit`; writes stay in scratch, while `tug_read` and
+`tug_download` can also read a managed replica. Move non-text files with `tug_upload` and
+`tug_download`. A replica is not shared state: the next run may claim a different one, and a
+sync restores managed paths, so carry what the next step needs through your local tree. Only
+excluded paths persist, and only on the replica that has them.
+
 Do not offload a command whose workspace transfer costs more than the command itself. If no
 suitable Tug host is configured or reachable, say so and defer the heavy step rather than
 silently loading `cld-ops-01` or `hom-srv-01`. If every replica on the host is held

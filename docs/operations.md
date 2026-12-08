@@ -367,23 +367,26 @@ not in a UI rewrite of the file. The global `~/.config/opencode/AGENTS.md` remai
 file edited by OpenChamber's Settings → Behavior page, while the repository `AGENTS.md` stays
 project-owned.
 
-The agent tools are `tug_run`, `tug_status`, `tug_sync`, `tug_exec`, `tug_fetch`,
-`tug_upload`, `tug_download`, `tug_hosts`, `tug_init`, `tug_jobs`, `tug_job_status`,
-`tug_job_cancel`, `tug_recover` and `tug_gc`. `tug_run` is the normal path: it synchronizes when the
-local tree changed, then executes, with `sync: auto` as the default and
+The agent tools are `tug_run`, `tug_status`, `tug_sync`, `tug_fetch`, `tug_upload`,
+`tug_download`, `tug_read`, `tug_write`, `tug_edit`, `tug_hosts`, `tug_init`, `tug_jobs`,
+`tug_job_status`, `tug_job_cancel`, `tug_recover` and `tug_gc`. `tug_run` is the normal path: it
+synchronizes when the local tree changed, then executes, with `sync: auto` as the default and
 `sync: never|plan|apply` available to the agent per call. There is no user-facing sync switch.
 Hosts can carry tags, and `tug_run` accepts `host: auto` with requirements; the agent chooses the
 machine. A projectless chat uses an explicit `target: "scratch"` for remote-only work; scratch is a
 private per-session remote directory without a source, manifest or generation. `tug_upload` and
 `tug_download` move one regular file at a time with streaming, SHA-256 verification, atomic
 publish and no overwrite by default. Uploads go only into scratch; downloads read scratch or an
-existing replica. Status, fetch and sync plan are read-only and never create a replica. A sync plan
+existing replica. The remote text tools follow the same boundary: `tug_write` and `tug_edit`
+write only into scratch, `tug_edit` refuses a changed file through `expectedDigest`, and
+`tug_read` pages UTF-8 text with a digest while it can also read an existing replica. Status,
+fetch and sync plan are read-only and never create a replica. A sync plan
 returns a `planToken`; `tug_sync --apply` refuses a different plan with `PLAN_STALE`.
-`tug_run`/`tug_exec` with `background: true` return a job id and resume the
+`tug_run` with `background: true` returns a job id and resumes the
 same session via OpenCode's official synthetic-message API when the job finishes; `tug_jobs` lists
 the session's jobs and `tug_job_status` returns their tails. `tug_run` evaluates the combined
-sync-and-run descriptor under `tug.run` and the exact command under OpenCode's `shell` permission;
-raw `tug_exec` uses `tug.exec` and `shell`. Fetch evaluates `edit` and `external_directory`, and
+sync-and-run descriptor under `tug.run` and the exact command under OpenCode's `shell` permission.
+Fetch evaluates `edit` and `external_directory`, and
 sync apply/recovery use dedicated Tug actions. Background jobs run in a detached supervisor
 launched by the extension service; it owns the SSH connection and writes records under
 `~/.local/state/tug`, so an OpenCode runtime restart or plugin reload leaves the job
