@@ -1,7 +1,7 @@
 {
   "name": "composio",
-  "version": "0.6.5",
-  "hash": "sha256-o5/AOjhk9LdoEU1K8QAcpMfEY1QmZu0XbT16cJA8G3M=",
+  "version": "0.6.6",
+  "hash": "sha256-KEXZ7CATjHidd4bvg/zsft+SzIR6DOExOP6tafpmpc4=",
   "upstream": {
     "type": "github-release",
     "owner": "ComposioHQ",
