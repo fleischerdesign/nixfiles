@@ -397,6 +397,19 @@ The supervisor has no listener and no new credential; its state directory is `07
 are `0600`. A service upgrade replaces an idle supervisor of another version; while a job is active
 the old supervisor keeps running and the handover is deferred until it is idle.
 
+An attached project is a third root kind beside managed and scratch: a user-owned remote tree read
+and written file by file, never mounted, copied or synced. It is registered with
+`tug attach add <host> <name> <root>` (human-only; `accept` re-consents a replaced identity),
+listed with `tug attach list`, removed with `tug attach remove`, and bound to an empty local
+project directory with `tug init --attach <host>:<attachment>`. The project file carries
+`source.kind: "attached"` and refuses `excludes`, `roots` and `scope`. In an attached project the
+native tools keep their names and route project paths to the attachment; `shell` routes by
+`workdir`; search argv comes from the human-edited project config. `tug_sync` and `tug_recover` are
+refused, while `tug_run`, `tug_read`, `tug_write`, `tug_download` and `tug_fetch` with
+`target: "workspace"` address the attachment, and `tug status` reports its state. There is no LSP,
+watcher, snapshot undo or local file explorer; a broken config fails closed for attached projects.
+`tug attach remove` takes the exclusive attachment lock and never touches the root.
+
 OpenChamber's optional shared `opencode serve --service` mode is not enabled. The pinned Nix CLI
 registers its service under the channel-specific file while the v2.8.0 desktop client looks for the
 generic one; enabling the toggle without aligning that would start a second unreachable daemon.

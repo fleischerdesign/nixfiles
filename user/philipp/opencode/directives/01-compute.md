@@ -42,6 +42,16 @@ Scratch files live on the host, not in your local tree. Read, write and edit the
 sync restores managed paths, so carry what the next step needs through your local tree. Only
 excluded paths persist, and only on the replica that has them.
 
+An attached project is a user-owned remote source tree, not a replica. Its files live on the
+host at the attachment root; the native `read`, `write`, `edit`, `glob`, `grep`, `shell` and
+`patch` tools address that tree directly, and their results start with `[host:attached]`.
+`shell` runs remotely in the project; set `workdir` outside the project (for example `/tmp`)
+for a local command. One command runs on exactly one host: never mix local and project paths in
+one command, and move files with `tug_upload`/`tug_download`. Attached projects have no sync,
+claim or manifest: `tug_sync` and `tug_recover` are refused, and `tug_run` with
+`target: "workspace"` addresses the attachment. A remote shell has only the declared
+environment. There is no LSP, watcher or snapshot undo for attached files.
+
 Do not offload a command whose workspace transfer costs more than the command itself. If no
 suitable Tug host is configured or reachable, say so and defer the heavy step rather than
 silently loading `cld-ops-01` or `hom-srv-01`. If every replica on the host is held
