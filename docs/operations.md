@@ -349,14 +349,20 @@ registry, so it never duplicates the machine list. A project file is required: w
 controller reports `CONFIG_MISSING`; `tug init` or the `tug_init` tool creates it. Excludes are
 explicit; there is no implicit `.git`, `.direnv/` or `result*` baseline and no synthesized
 workspace. A host's optional
-`allow` list limits it to `workspace`, `scratch` or `transfer` operations; tags remain suitability,
-not authorization. The panel edits both local documents and shows which hosts are eligible; nothing
-is written into the repository. A legacy `fleet.json` or `tug.json` is migrated by `tug init`;
-neither is written. A chat without a project uses OpenChamber's internal chat-data directory: Tug
-loads the project from `defaults.json` (`tug default /home/philipp/dev/nixfiles`), so the tools work
-there too. Without a default it shows “No project selected”; a real unconfigured project still
-reports `CONFIG_MISSING` rather than borrowing the default. `tug_hosts` lists the global host
-registry even without a project.
+`allow` list limits it to `workspace`, `scratch`, `transfer` or `attach` operations; tags remain
+suitability, not authorization. `maxReplicas` (default 4, hard cap 16) bounds the replica pool per
+host and workspace, `replicaIdleHours` (default 168) evicts idle derived replicas, and
+`attachments` names the remote trees the host exposes. An explicit `allow` list must include
+`attach` to bind an attached project; `tug attach add` adds it. The panel edits both local
+documents and shows which hosts are eligible; nothing is written into the repository. A legacy
+`fleet.json` or `tug.json` is never read: while no split project file exists, loading reports
+`config-legacy` with an actionable `tug init` hint, and `tug init` writes the split project beside
+it without importing its settings.
+A chat without a project uses OpenChamber's internal chat-data directory: Tug loads the project
+from `defaults.json` (`tug default /home/philipp/dev/nixfiles`), so the tools work there too.
+Without a default it shows “No project selected”; a real unconfigured project still reports
+`CONFIG_MISSING` rather than borrowing the default. `tug_hosts` lists the global host registry
+even without a project.
 
 Personal OpenCode directives live in `user/philipp/opencode/directives/*.md`. Home Manager combines
 them in lexical order into one generated Markdown bundle and registers that bundle through
@@ -378,8 +384,10 @@ private per-session remote directory without a source, manifest or generation. `
 `tug_download` move one regular file at a time with streaming, SHA-256 verification, atomic
 publish and no overwrite by default. Uploads go only into scratch; downloads read scratch or an
 existing replica. The remote text tools follow the same boundary: `tug_write` and `tug_edit`
-write only into scratch, `tug_edit` refuses a changed file through `expectedDigest`, and
-`tug_read` pages UTF-8 text with a digest while it can also read an existing replica. Status,
+write into scratch, and in an attached project `tug_write` with `target: "workspace"` writes the
+attachment instead, creating parents and refusing an existing path unless `overwrite` is set.
+`tug_edit` stays scratch-only and refuses a changed file through `expectedDigest`; `tug_read`
+pages UTF-8 text with a digest while it can also read an existing replica. Status,
 fetch and sync plan are read-only and never create a replica. A sync plan
 returns a `planToken`; `tug_sync --apply` refuses a different plan with `PLAN_STALE`.
 `tug_run` with `background: true` returns a job id and resumes the
@@ -403,11 +411,15 @@ and written file by file, never mounted, copied or synced. It is registered with
 listed with `tug attach list`, removed with `tug attach remove`, and bound to an empty local
 project directory with `tug init --attach <host>:<attachment>`. The project file carries
 `source.kind: "attached"` and refuses `excludes`, `roots` and `scope`. In an attached project the
-native tools keep their names and route project paths to the attachment; `shell` routes by
-`workdir`; search argv comes from the human-edited project config. `tug_sync` and `tug_recover` are
-refused, while `tug_run`, `tug_read`, `tug_write`, `tug_download` and `tug_fetch` with
-`target: "workspace"` address the attachment, and `tug status` reports its state. There is no LSP,
-watcher, snapshot undo or local file explorer; a broken config fails closed for attached projects.
+native tools keep their names and route project paths to the attachment, while paths outside the
+project and the metadata files `.opencode/**`, `opencode.json`, `opencode.jsonc`, `AGENTS.md` and
+`CLAUDE.md` stay local; `shell` routes by `workdir`; search argv comes from the human-edited
+project config. `patch` is local-only: a patch that touches the attachment is refused with
+`ROUTE_UNSUPPORTED`, and one that mixes local and attached paths with `ROUTE_PATCH_MIXED`, so use
+`edit` or `write` there. `tug_sync` and `tug_recover` are refused, while `tug_run`, `tug_read`,
+`tug_write`, `tug_download` and `tug_fetch` with `target: "workspace"` address the attachment, and
+`tug status` reports its state. There is no LSP, watcher, snapshot undo or local file explorer; a
+broken config fails closed for attached projects.
 `tug attach remove` takes the exclusive attachment lock and never touches the root.
 
 OpenChamber's optional shared `opencode serve --service` mode is not enabled. The pinned Nix CLI

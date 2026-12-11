@@ -12,10 +12,10 @@ workspace, so runs on one workspace do not wait for each other until the host's 
 the target.
 
 Long-running work uses `background: true` and is followed with `tug_jobs` /
-`tug_job_status`. A background run holds its replica until it ends, and Tug stops a run
-after 24 hours unless the call sets `timeoutSeconds`. Start a server, watcher or other run meant
-to outlive your task, or set a longer timeout, only when the user asked for it, and report its
-host and job ID.
+`tug_job_status`. A managed background run holds its replica until it ends; an attached or
+scratch run holds no replica. Tug stops a run after 24 hours unless the call sets
+`timeoutSeconds`. Start a server, watcher or other run meant to outlive your task, or set a longer
+timeout, only when the user asked for it, and report its host and job ID.
 
 A background job that `tug_jobs` does not list belongs to an unrelated session; so does any
 process you did not start. Do not cancel, kill or restart those on your own. A job of a session
@@ -27,9 +27,9 @@ approves only the one action you named.
 
 A checkout whose remote was renamed or re-spelled can lose its project file; `tug_run` and
 `tug_status` then report `CONFIG_MISSING`. When the checkout is clearly the same project,
-`tug_init` creates only the missing project file from the existing host registry with the
-excludes the project needs; it never writes into the repository. If it might be a different
-project, ask.
+`tug_init` creates only the missing project file from the existing host registry; it never writes
+into the repository, and a fresh project needs an explicit excludes list (an empty array is
+allowed; Tug invents no default). If it might be a different project, ask.
 
 A projectless OpenChamber chat uses the configured default workspace. If none is set, use
 `target: scratch` for work without a source tree, and ask which project is meant for source-tree
@@ -43,14 +43,17 @@ sync restores managed paths, so carry what the next step needs through your loca
 excluded paths persist, and only on the replica that has them.
 
 An attached project is a user-owned remote source tree, not a replica. Its files live on the
-host at the attachment root; the native `read`, `write`, `edit`, `glob`, `grep`, `shell` and
-`patch` tools address that tree directly, and their results start with `[host:attached]`.
+host at the attachment root; the native `read`, `write`, `edit`, `glob`, `grep` and `shell`
+tools address project paths there, and their results start with `[host:attached]`. `patch` stays
+local-only and refuses the attached tree; use `edit` or `write`. Paths outside the project, and
+the metadata files `.opencode/**`, `opencode.json`/`opencode.jsonc`, `AGENTS.md` and `CLAUDE.md`
+under it, stay local and are tagged `[host:local]`.
 `shell` runs remotely in the project; set `workdir` outside the project (for example `/tmp`)
 for a local command. One command runs on exactly one host: never mix local and project paths in
 one command, and move files with `tug_upload`/`tug_download`. Attached projects have no sync,
-claim or manifest: `tug_sync` and `tug_recover` are refused, and `tug_run` with
-`target: "workspace"` addresses the attachment. A remote shell has only the declared
-environment. There is no LSP, watcher or snapshot undo for attached files.
+claim or manifest: `tug_sync` and `tug_recover` are refused, and `tug_run`, `tug_read` or
+`tug_write` with `target: "workspace"` address the attachment. A remote shell has only the
+declared environment. There is no LSP, watcher or snapshot undo for attached files.
 
 Do not offload a command whose workspace transfer costs more than the command itself. If no
 suitable Tug host is configured or reachable, say so and defer the heavy step rather than
