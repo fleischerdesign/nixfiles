@@ -290,8 +290,12 @@ for manifest_path in "${MANIFEST_PATHS[@]}"; do
         failures=$((failures + 1))
         continue
       }
-      latest_tag="$(echo "$RELEASE_JSON" | jq -r '.tag_name // empty' | strip_v)"
-      download_tag="v$latest_tag"
+      # The download tag is the release tag verbatim, not a reconstruction:
+      # tags without a `v` prefix (e.g. Nuvio's `0.1.42-alpha`) would otherwise
+      # download from a URL that does not exist.
+      release_tag="$(echo "$RELEASE_JSON" | jq -r '.tag_name // empty')"
+      latest_tag="$(echo "$release_tag" | strip_v)"
+      download_tag="$release_tag"
     fi
 
     if [ -z "$latest_tag" ]; then
