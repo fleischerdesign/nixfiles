@@ -90,6 +90,27 @@ let
         };
       };
 
+  # Workaround for nod 3.0.0 (pinned rev 76c275f): `nod reconcile` loads the ownership
+  # record with Ownership::default - provider name "" - when none exists, and the
+  # write-ahead persist before the first create then refuses that empty name ("invalid
+  # provider name `` for the ownership store"), aborting the run before anything is
+  # created. Measured 2026-12-12: the first run to actually create resources (the
+  # AIOStreams OAuth2 provider, its application and its groups scope mapping) failed
+  # exactly there, while create-free runs never reached the persist. The record the run
+  # saves at the end does carry the provider name; only the input record's is missing.
+  # Seeding an empty record that names the provider claims nothing - every collection
+  # stays empty - and the run's own final save replaces it wholesale. Remove this once
+  # the pinned nod sets the loaded record's provider before executing.
+  providerOwnershipSeed = pkgs.writeShellScript "authentik-provider-ownership-seed" ''
+    set -eu
+    dir=/run/authentik-nod/providers
+    mkdir -p "$dir"
+    file="$dir/authentik.ownership.json"
+    if [ ! -f "$file" ]; then
+      printf '{"provider":"authentik"}\n' > "$file"
+    fi
+  '';
+
   # What the feature depends on, checked after every apply. A successful apply is not the same as a world
   # that matches the declaration: the object permission that lets a consumer read the directory lives in the
   # database rather than in a blueprint, so a fresh install would come up looking healthy while Jellyfin could
@@ -915,6 +936,7 @@ in
         RuntimeDirectory = "authentik-nod";
         WorkingDirectory = "/var/lib/authentik";
         EnvironmentFile = config.sops.templates."authentik-nod-provider.env".path;
+        ExecStartPre = [ "${providerOwnershipSeed}" ];
         ExecStart = "${cfg.nodPackage}/bin/nod reconcile authentik --config ${providerConfig} --apply --state-dir /run/authentik-nod";
       };
     };
