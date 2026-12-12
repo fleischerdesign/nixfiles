@@ -6,7 +6,10 @@ covers Nix builds and `nix flake check`, Rust/Cargo and other compiler builds, l
 suites, and media processing.
 
 Prefer `hom-wrk-01` (8 cores, 46 GB) or `mob-nb-01`; choose only from what `tug_hosts`
-actually reports. Use `tug_run` with `sync: auto`. Each run claims its own replica of the
+actually reports. `tug_run` and `tug_hosts` take `tags`, and `host: auto` probes the eligible hosts,
+skips an unreachable one with the reason and prefers a warm replica, then the most free
+replica-root space; `tug doctor` shows a state root's filesystem type, space and network warning.
+Use `tug_run` with `sync: auto`. Each run claims its own replica of the
 workspace, so runs on one workspace do not wait for each other until the host's replica limit
 (`maxReplicas` in `tug_status`) is reached. Run the Nix gate serially (`--max-jobs 1`) on
 the target.

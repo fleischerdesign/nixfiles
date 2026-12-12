@@ -341,7 +341,9 @@ package requests, so a version that widens its scope shows as needs-approval unt
 deploys the new package. Because the extension is not part of the app build, a Tug
 version bump changes only the small extension path and does not rebuild the OpenChamber core.
 Every OpenChamber host also installs the `tug` CLI and `tug-agent`; `TUG_AGENT_PATH` names the
-stable system profile binary and `TUG_SSH_PATH` names the packaged OpenSSH client.
+stable system profile binary and `TUG_SSH_PATH` names the packaged OpenSSH client. The controller and
+the agent pin protocol 1.4 exactly: a Tug version bump moves both through this input in one deploy,
+and a mixed pair is refused before a workspace opens, with no fallback.
 Hosts are machine-level in `$XDG_CONFIG_HOME/tug/hosts.json`; a project states what it
 needs in `workspaces/<project-id>.json`. `requires` names tags every host must carry, and the
 optional `hosts` array is an allowlist for exceptions; without it the project uses every host in the
@@ -357,12 +359,16 @@ host and workspace, `replicaIdleHours` (default 168) evicts idle derived replica
 documents and shows which hosts are eligible; nothing is written into the repository. A legacy
 `fleet.json` or `tug.json` is never read: while no split project file exists, loading reports
 `config-legacy` with an actionable `tug init` hint, and `tug init` writes the split project beside
-it without importing its settings.
+it without importing its settings. `tug init --subtree <path>` roots a project at a repository
+subpath and gives it its own project file, which every worktree of that repository shares.
 A chat without a project uses OpenChamber's internal chat-data directory: Tug loads the project
 from `defaults.json` (`tug default /home/philipp/dev/nixfiles`), so the tools work there too.
 Without a default it shows “No project selected”; a real unconfigured project still reports
 `CONFIG_MISSING` rather than borrowing the default. `tug_hosts` lists the global host registry
-even without a project.
+even without a project. `tug doctor` reports each state root's filesystem type, writability and free
+space, warns on a network filesystem where `flock` and `(dev,ino)` identity are unreliable, and
+exits 8 on a warning; `tug_hosts` and `tug hosts --probe` show reachability, agent facts and that
+space.
 
 Personal OpenCode directives live in `user/philipp/opencode/directives/*.md`. Home Manager combines
 them in lexical order into one generated Markdown bundle and registers that bundle through
@@ -378,8 +384,10 @@ The agent tools are `tug_run`, `tug_status`, `tug_sync`, `tug_fetch`, `tug_uploa
 `tug_job_status`, `tug_job_cancel`, `tug_recover` and `tug_gc`. `tug_run` is the normal path: it
 synchronizes when the local tree changed, then executes, with `sync: auto` as the default and
 `sync: never|plan|apply` available to the agent per call. There is no user-facing sync switch.
-Hosts can carry tags, and `tug_run` accepts `host: auto` with requirements; the agent chooses the
-machine. A projectless chat uses an explicit `target: "scratch"` for remote-only work; scratch is a
+Hosts can carry tags, and `tug_run` accepts `host: auto` with requirements: candidate probes run in
+parallel and an unreachable host is skipped with the reason, then the choice prefers a host with a
+warm replica at the desired manifest, the most free replica-root space, and finally registry
+order. A projectless chat uses an explicit `target: "scratch"` for remote-only work; scratch is a
 private per-session remote directory without a source, manifest or generation. `tug_upload` and
 `tug_download` move one regular file at a time with streaming, SHA-256 verification, atomic
 publish and no overwrite by default. Uploads go only into scratch; downloads read scratch or an
@@ -420,7 +428,11 @@ project config. `patch` is local-only: a patch that touches the attachment is re
 `tug_write`, `tug_download` and `tug_fetch` with `target: "workspace"` address the attachment, and
 `tug status` reports its state. There is no LSP, watcher, snapshot undo or local file explorer; a
 broken config fails closed for attached projects.
-`tug attach remove` takes the exclusive attachment lock and never touches the root.
+An attachment may register named secondary roots with `tug attach add-root <host> <name>
+<root-name> <root>`; each is its own registration with its own identity and `attachment@root`
+permission key, accepted and removed per root with `accept-root` and `remove-root`. A symlink that
+leaves one registered root and lands in another root of the same attachment resolves there
+explicitly. `tug attach remove` takes the exclusive attachment lock and never touches the root.
 
 OpenChamber's optional shared `opencode serve --service` mode is not enabled. The pinned Nix CLI
 registers its service under the channel-specific file while the v2.8.0 desktop client looks for the
