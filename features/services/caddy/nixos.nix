@@ -380,9 +380,22 @@ in
     # units closes the window in which the first activation to introduce a public name starts
     # Caddy before its own certificate exists and leaves the site down until something restarts
     # it. `wants`, not `requires`: a failed order must not take the whole ingress with it.
+    #
+    # The order-renew units must finish first for the same reason: an activation starts
+    # them alongside the ensure units, and while a renewal rewrites a leaf the file passes
+    # through states Caddy cannot read. Measured 2026-12-12 on hom-srv-01: the ensure
+    # units exited at once, renewals rewrote every certificate, Caddy started inside that
+    # window, exited 1 on "permission denied" opening a fullchain.pem - and
+    # RestartPreventExitStatus=1 kept it down until manual intervention, with the
+    # reconciler rolling the host back. `wants` stays with the ensure units alone: they
+    # pull the renewals in themselves, and a renewal that fails later (its weekly timer)
+    # must not hold Caddy's start hostage either - `after` only sequences what the
+    # activation transaction already started.
     systemd.services.caddy = {
       wants = map (name: "acme-${certificateId name}.service") certificateNames;
-      after = map (name: "acme-${certificateId name}.service") certificateNames;
+      after =
+        map (name: "acme-${certificateId name}.service") certificateNames
+        ++ map (name: "acme-order-renew-${certificateId name}.service") certificateNames;
     };
 
     my.contracts.provides.caddy = {
