@@ -45,6 +45,13 @@ jobs:
           # it changed instead of listing manifest paths here a second time: the
           # inventory belongs to the updater's discovery, not to this workflow.
           git add -A
+          # The image smoke below runs only when this patch actually moves the
+          # AIOStreams pin - every other update keeps the path it always had.
+          if git diff --cached --name-only | grep -q '^features/services/aiostreams/'; then
+            echo "aiostreams-changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "aiostreams-changed=false" >> "$GITHUB_OUTPUT"
+          fi
           if git diff --cached --quiet; then
             echo "has-updates=false" >> "$GITHUB_OUTPUT"
           else
@@ -72,6 +79,13 @@ jobs:
       # killed by the kernel is reported as a failed check - indistinguishable from a real one.
       - name: Check updated flake
         run: nix flake check --print-build-logs --max-jobs 1
+
+      # The flake gates prove the declaration evaluates; only running the image
+      # proves the new pin starts and migrates its database. Failure here fails
+      # prepare, so no update is committed.
+      - name: Smoke-test the AIOStreams image update
+        if: steps.detect.outputs.aiostreams-changed == 'true'
+        run: ./.github/scripts/aiostreams-smoke.sh
 
   build:
     needs: prepare
