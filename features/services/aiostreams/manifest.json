@@ -1,0 +1,11 @@
+{
+  "version": "2.39.1",
+  "digest": "sha256:2ffa22fa1af4d259e5ee0c451afa48e7bfe7695d46ec73dfcfdc2bcac3b0371b",
+  "upstream": {
+    "type": "oci-image",
+    "owner": "Viren070",
+    "repo": "AIOStreams",
+    "repository": "ghcr.io/viren070/aiostreams",
+    "tagPrefix": "v"
+  }
+}

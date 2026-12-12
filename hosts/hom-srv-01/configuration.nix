@@ -40,6 +40,7 @@
         sabnzbd.enable = true;
         sonarr.enable = true;
         jellyfin.enable = true;
+        aiostreams.enable = true;
         recyclarr.enable = true;
         # The resolver with plane-correct views replaced blocky and serves port 53 itself.
         # Blocky stays in the tree, disabled, as the rollback.
