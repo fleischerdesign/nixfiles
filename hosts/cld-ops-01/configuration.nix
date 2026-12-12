@@ -173,7 +173,16 @@
       apply = true;
       interval = 300;
       timeout = 60;
-      env = [ "AUTHENTIK_TOKEN" ];
+      # Nod passes only these names to the provider process. The token alone
+      # sufficed while every provider already existed; creating one needs its
+      # client secret present as well, so the list is every OIDC secret the
+      # declaration names - derived, never hand-listed (measured 2026-12-12:
+      # with only the token, the first create failed on the missing variable
+      # even though both hosts rendered it into their environment files).
+      env = [
+        "AUTHENTIK_TOKEN"
+      ]
+      ++ builtins.attrNames flake.nixosConfigurations.cld-edge-01.config.my.features.services.authentik.server.nodOidcSecrets;
       policy = {
         # The bootstrap and default groups are never deleted, and this provider
         # may not delete at all: a declaration that wants to remove a group has
