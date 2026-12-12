@@ -10,6 +10,9 @@
 #   github-rev       — Pinned to a git commit, tracks default branch HEAD
 #   pypi             — PyPI package, single or multi-package manifests
 #   npm              — Package published to the npm registry (tarball as source)
+#   oci-image        — Container image pinned by version + registry digest; bumps to the
+#                      newest stable GitHub release of the upstream repository and records
+#                      the image digest that release's tag resolves to.
 #
 # github-source manifests support .upstream.tagPrefix (default "v") for repos
 # tagging releases under a non-default prefix (e.g. "dsh-v"); with a custom
@@ -690,6 +693,80 @@ for manifest_path in "${MANIFEST_PATHS[@]}"; do
     if jq -e 'has("npmDepsHash")' "$manifest_path" >/dev/null 2>&1; then
       refresh_npm_lockfile "$pkg_dir" "$tarball_url"
     fi
+
+  # =========================================================================
+  # oci-image — Container image tracked by registry digest
+  # =========================================================================
+  # The manifest is the pin a NixOS module consumes; without a digest the tag alone
+  # would let the same declaration silently point at different bytes over time, so
+  # version and digest always move together, and only once the tag verifiably
+  # resolves. Stable channel only: `releases/latest` never returns a prerelease,
+  # and a nightly image tag is never consulted.
+  #
+  # =========================================================================
+
+  elif [ "$upstream_type" = "oci-image" ]; then
+    owner="$(jq -r '.upstream.owner' "$manifest_path")"
+    repo="$(jq -r '.upstream.repo' "$manifest_path")"
+    repository="$(jq -r '.upstream.repository' "$manifest_path")"
+    tag_prefix="$(jq -r '.upstream.tagPrefix // "v"' "$manifest_path")"
+    current_version="$(jq -r '.version' "$manifest_path")"
+    current_digest="$(jq -r '.digest // empty' "$manifest_path")"
+
+    echo "  Current version: $current_version (digest: ${current_digest:0:19}...)"
+    echo "  Checking GitHub upstream: $owner/$repo..."
+
+    RELEASE_JSON="$(gh_api "https://api.github.com/repos/$owner/$repo/releases/latest")" || {
+      echo "  ❌ Failed to fetch latest release for $owner/$repo"
+      failures=$((failures + 1))
+      continue
+    }
+    latest_release_tag="$(echo "$RELEASE_JSON" | jq -r '.tag_name // empty')"
+    latest_tag="${latest_release_tag#"$tag_prefix"}"
+
+    if ! [[ "$latest_tag" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+      echo "  ❌ Latest release tag '$latest_release_tag' is not a stable semver tag"
+      failures=$((failures + 1))
+      continue
+    fi
+
+    if [ "$latest_tag" = "$current_version" ] && [ -n "$current_digest" ]; then
+      echo "  ✅ $pkg_name is already up to date (v$latest_tag)."
+      continue
+    fi
+
+    image_tag="${tag_prefix}${latest_tag}"
+    registry_host="${repository%%/*}"
+    registry_repo="${repository#"$registry_host"/}"
+
+    echo "  Resolving digest for $repository:$image_tag..."
+    registry_token="$(curl -fsS "https://$registry_host/token?service=$registry_host&scope=repository:$registry_repo:pull" | jq -r '.token // .access_token // empty')" || registry_token=""
+    if [ -z "$registry_token" ]; then
+      echo "  ❌ Failed to obtain a pull token from $registry_host"
+      failures=$((failures + 1))
+      continue
+    fi
+
+    new_digest="$(curl -fsSI \
+      -H "Authorization: Bearer $registry_token" \
+      -H "Accept: application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.docker.distribution.manifest.v2+json" \
+      "https://$registry_host/v2/$registry_repo/manifests/$image_tag" \
+      | tr -d '\r' | awk 'tolower($1) == "docker-content-digest:" { print $2; exit }')" || new_digest=""
+
+    if ! [[ "$new_digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+      echo "  ❌ Tag $image_tag did not resolve to a digest (got '${new_digest:-none}')"
+      failures=$((failures + 1))
+      continue
+    fi
+
+    tmp_manifest="$(mktemp)"
+    jq --arg ver "$latest_tag" \
+       --arg digest "$new_digest" \
+       '.version = $ver | .digest = $digest' \
+       "$manifest_path" > "$tmp_manifest"
+
+    mv "$tmp_manifest" "$manifest_path"
+    echo "  ✨ Updated $pkg_name to v$latest_tag ($new_digest)"
 
   # =========================================================================
   # Unknown type
