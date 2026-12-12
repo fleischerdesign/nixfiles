@@ -48,7 +48,7 @@ in
       content = ''
         BASE_URL=${contract.publications.web.publicUrl}
         SECRET_KEY=${config.sops.placeholder."services/apps/aiostreams_secret_key"}
-        PORT=3000
+        PORT=3001
         DATABASE_URI=sqlite://./data/db.sqlite
         AIOSTREAMS_AUTH=${operatorUser}:${
           config.sops.placeholder."services/apps/aiostreams_operator_password"
@@ -134,7 +134,8 @@ in
       telemetry.probes."web-http".endpoint = "web";
       telemetry.probes."web-http".kind = "http";
       endpoints.web = {
-        port = 3000;
+        # 3001, not the app's default 3000: that port is OpenChamber's on this host.
+        port = 3001;
         protocol = "tcp";
         directAccess = {
           enable = true;
