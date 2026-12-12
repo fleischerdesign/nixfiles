@@ -895,8 +895,18 @@ in
     # provider must create the directory before the blueprints that reference it
     # apply. Three units make that order explicit on a fresh database.
     sops.templates."authentik-nod-provider.env" = {
+      # The token alone sufficed while every OAuth2 provider already existed: the
+      # reconciler only observed them. Creating one (AIOStreams, 2026-12-12) needs
+      # its client secret in this process's environment - the declaration names it
+      # by variable (client_secret_env), so the variable must be rendered here too,
+      # from the same map the blueprint worker reads (nodOidcSecrets).
       content = ''
         AUTHENTIK_TOKEN=${config.sops.placeholder."services/authentik/nod_provider_token"}
+        ${lib.concatStringsSep "\n" (
+          lib.mapAttrsToList (
+            envName: secretPath: "${envName}=${config.sops.placeholder.${secretPath}}"
+          ) cfg.nodOidcSecrets
+        )}
       '';
       restartUnits = [ "authentik-provider-directory.service" ];
     };
