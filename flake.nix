@@ -55,7 +55,7 @@
     };
 
     tug = {
-      url = "github:fleischerdesign/tug/v0.21.0";
+      url = "github:fleischerdesign/tug/v0.21.1";
     };
 
     nod = {
