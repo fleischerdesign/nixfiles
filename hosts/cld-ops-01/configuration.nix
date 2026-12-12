@@ -141,15 +141,17 @@
       env = [ "CLOUDFLARE_API_TOKEN" ];
       policy = {
         # The apex and the mail/delegation records are never deleted. The cap
-        # bounds an accidental mass deletion; two is what a deliberate removal of
-        # a service with a name and its companion record needs, because a plan
-        # that exceeds the cap is refused whole rather than trimmed.
+        # bounds an accidental mass deletion; four is what a deliberate removal
+        # of a service needs when it owned a name, a preview name, its wildcard
+        # and a sandbox name (openclaw, measured 2026-12-12: those four orphaned
+        # records blocked every later DNS change, the aiostreams record included,
+        # because a plan over the cap is refused whole rather than trimmed).
         protect = [
           "A:vyrx.de"
           "MX:*"
           "NS:*"
         ];
-        maxDeletions = 2;
+        maxDeletions = 4;
       };
     };
 
