@@ -1,0 +1,12 @@
+{
+  "name": "nuvio",
+  "version": "0.1.42-alpha",
+  "hash": "sha256-N2JDYmH0gPHEfLc9aKyu+ClQwO4iqOn/prDVlw9q4PQ=",
+  "upstream": {
+    "type": "github-release",
+    "owner": "NuvioMedia",
+    "repo": "NuvioDesktop",
+    "assetTemplate": "Nuvio-Linux-x86_64-{version}.AppImage",
+    "assetName": "Nuvio-Linux-x86_64-0.1.42-alpha.AppImage"
+  }
+}

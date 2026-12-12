@@ -33,6 +33,7 @@
     figma-linux
     figma-agent
     zapfast
+    custom.nuvio
   ];
 
   programs.ghostty = {
