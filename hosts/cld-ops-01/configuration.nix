@@ -193,7 +193,12 @@
           "authentik Users"
           "nod-provider"
         ];
-        maxDeletions = 0;
+        # Temporarily 14 (measured 2026-12-13): the owned-but-undeclared set after
+        # removing the media stack and the earlier openclaw integration - 7
+        # applications (bazarr, jellyseerr, openclaw, openclaw-portals, prowlarr,
+        # radarr, sonarr), Seerr's OAuth2 provider and 6 proxy providers. At 0 the
+        # whole plan is refused, creations included. Back to 0 once applied.
+        maxDeletions = 14;
       };
     };
   };
