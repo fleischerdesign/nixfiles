@@ -193,12 +193,11 @@
           "authentik Users"
           "nod-provider"
         ];
-        # Temporarily 14 (measured 2026-12-13): the owned-but-undeclared set after
-        # removing the media stack and the earlier openclaw integration - 7
-        # applications (bazarr, jellyseerr, openclaw, openclaw-portals, prowlarr,
-        # radarr, sonarr), Seerr's OAuth2 provider and 6 proxy providers. At 0 the
-        # whole plan is refused, creations included. Back to 0 once applied.
-        maxDeletions = 14;
+        # Back to 0 after the 14 owned orphans from removed services (media
+        # stack, jellyseerr, openclaw) were cleared under a temporary raise on
+        # 2026-12-13. A deliberate removal raises this in its own commit, applies,
+        # and restores it - at 0 a plan with deletions is refused whole.
+        maxDeletions = 0;
       };
     };
   };
