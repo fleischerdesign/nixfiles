@@ -29,7 +29,7 @@ invariant that enforces it is named; where it is measured, the command that meas
 |---|---|---|---|---|---|
 | `cld-edge-01` | server | `mesh` + public | `173.249.22.211` | `10.10.100.1` | Ingress (Caddy), Authentik core, CrowdSec master, observability stack, primary database, ntfy |
 | `cld-ops-01` | server | `mesh` + public | `37.114.55.91` | `10.10.100.2` | Observability collector, Attic binary cache, CrowdSec agent |
-| `hom-srv-01` | server | `infra` | `10.10.10.10` | `10.10.100.10` | LAN gateway (DHCP, DNS, NTP, NAT), media stack, Home Assistant, Klipper, local ingress, ESPHome flashing |
+| `hom-srv-01` | server | `infra` | `10.10.10.10` | `10.10.100.10` | LAN gateway (DHCP, DNS, NTP, NAT), SABnzbd, AIOStreams (Nuvio), Home Assistant, Klipper, local ingress, ESPHome flashing |
 | `hom-wrk-01` | desktop | `corp` | `10.10.20.10` | `10.10.100.20` | GNOME desktop, development environment |
 | `mob-nb-01` | notebook | `corp` (roaming) | DHCP | `10.10.100.30` | GNOME notebook; reaches the LAN over the mesh |
 
@@ -249,7 +249,7 @@ A projection earns its complexity only where it replaces a manual step.
 | cluster dashboard, portal, Grafana, CrowdSec, ntfy | tiles, categories, URLs, dashboards, alerts, trusted subnets, accounts and tokens | nothing |
 | Klipper | the machine definition and macros | calibration state |
 | Home Assistant | integrations, MQTT | automations, the MCP server and Assist exposure; the reverse-proxy trust (`use_x_forwarded_for`, the ingress overlay address in `trusted_proxies`) - since 2026.8 the `http:` block migrates into the Home Assistant store once and is ignored afterwards |
-| arr stack, Sabnzbd | quality profiles and custom formats (Recyclarr) | root folders, download clients, categories, paths |
+| SABnzbd | — | server, categories, paths |
 
 The last rows are the difference between "the instance can be rebuilt" and "the instance behaves the
 same afterwards". The reverse-proxy trust is the sharpest: without the ingress overlay address in

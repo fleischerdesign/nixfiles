@@ -21,7 +21,6 @@
     resources
     moonlight-qt
     packet
-    jellyfin-desktop
     inkscape
     evince
     libreoffice

@@ -35,13 +35,8 @@
         esphome.enable = true;
         mealie.enable = true;
         paperless.enable = true;
-        prowlarr.enable = true;
-        radarr.enable = true;
         sabnzbd.enable = true;
-        sonarr.enable = true;
-        jellyfin.enable = true;
         aiostreams.enable = true;
-        recyclarr.enable = true;
         # The resolver with plane-correct views replaced blocky and serves port 53 itself.
         # Blocky stays in the tree, disabled, as the rollback.
         blocky.enable = false;
@@ -51,8 +46,6 @@
           # phone's private DNS setting) is answered here while it is at home.
           dot = true;
         };
-        bazarr.enable = true;
-        jellyseerr.enable = true;
         klipper.enable = true;
         authentik.outpost.ldap.enable = true;
         monitoring = {

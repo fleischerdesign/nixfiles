@@ -169,8 +169,8 @@ diagnostic, not an alarm:
 |  ───────────────────────────────────────────────────────────────────  |
 |                                                                       |
 |  Diagnostic Information                                               |
-|  Target Service:     jellyfin.vyrx.de                                 |
-|  Upstream Host:      hom-srv-01.node.vyrx.de:8096                     |
+|  Target Service:     aiostreams.vyrx.de                               |
+|  Upstream Host:      hom-srv-01.node.vyrx.de:3001                     |
 |  Gateway Node:       cld-edge-01 (WireGuard Mesh)                     |
 |  Timestamp:          2026-09-17T18:30:00Z                             |
 |  Ray ID / Trace:     req_01j8m4n2k9                                   |

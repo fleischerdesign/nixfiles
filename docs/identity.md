@@ -180,7 +180,7 @@ A consumer states its audience once, on its own publication:
 ```nix
 publications.web = {
   endpoint = "web";
-  subdomain = "jellyfin";
+  subdomain = "app";
   accessGroups = [ "media-users" "infra-admins" ];
   adminGroups = [ "infra-admins" ];
 };
