@@ -19,6 +19,10 @@
     role = "server";
     subscriptions = import ../../inventory/opencode-subscriptions.nix;
     claudeCode.enable = true;
+    server = {
+      apiOnly = false;
+      publish.enable = true;
+    };
   };
 
   my.user.extraGroups = [

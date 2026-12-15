@@ -238,17 +238,28 @@ removed desktop is revoked through the existing pending-revocation path.
 
 Mobile clients pair with `openchamber-server-pair` on the server instead of the desktop helper.
 
-The headless role runs `openchamber serve --foreground --port 7338 --lan --api-only` as the primary
-user through the `openchamber-server` systemd unit: without `--foreground` the command daemonises
-and exits, so the unit would report a successful stop instead of a running server. It restarts
-always, which turns an unexpected exit into a visible restart loop rather than a silent stop, and
-generates a mode-0600 UI password once at
-`${XDG_STATE_HOME}/openchamber/server-ui-password`, or reads `server.uiPasswordSecret`; a SOPS
-secret reaches the process through `LoadCredential`, never argv. The endpoint contract admits the
+The headless role runs `openchamber serve --foreground --port 7338 --lan` as the primary user
+through the `openchamber-server` systemd unit: without `--foreground` the command daemonises and
+exits, so the unit would report a successful stop instead of a running server. It restarts always,
+which turns an unexpected exit into a visible restart loop rather than a silent stop, and generates
+a mode-0600 UI password once at `${XDG_STATE_HOME}/openchamber/server-ui-password`, or reads
+`server.uiPasswordSecret`; a SOPS secret reaches the process through `LoadCredential`, never argv.
+`server.apiOnly = true` (the default) serves the API alone; the published instance on `hom-srv-01`
+sets it false so the browser interface assets are served too. The endpoint contract admits the
 desktop peers and the phone over WireGuard. `openchamber-server-pair` on a server prints a
 one-time QR/link for a desktop or phone; the client imports it in Settings → Remote Instances. The
 desktop helper `openchamber-mobile-pair` does the same for a phone connecting to a desktop. Pairing
 links are single-use secrets and are never written into the Nix store.
+
+`server.publish.enable = true` puts the server's endpoint on `openchamber.vyrx.de` through the
+ingress and Authentik forward-auth. The publication terminates on the ingress alone
+(`ingressOnly`) because the outpost answers only there, admits `infra-admins`, and exempts no path
+from forward-auth: the browser interface reaches its own API and WebSockets on the same origin.
+The UI password and client tokens remain active for direct WireGuard clients and enrollment;
+`server.publish.enable` exports the ingress host's WireGuard addresses as
+`OPENCHAMBER_PROXY_AUTH_PEERS`, and the proxy-auth patch turns an `X-Authentik-Username` header
+from exactly one of those raw TCP peers into a normal UI session. The live transports flush as
+they arrive and keep WebSocket reads open for an hour in both directions.
 
 Native device tokens connect desktops directly over WireGuard. `tug-pair --issue`
 runs on the target over the existing operator SSH identity and creates one `desktop` client token
@@ -308,6 +319,16 @@ classifier and to the generated OpenCode plugin in one build phase, and fails wh
 block changes shape. `checks/openchamber-failover.nix` exercises both patch boundaries and rejects a
 drifted shape. Without this patch the seeded `opencode-go` switch never fires for an OpenCode Go
 quota exhaustion.
+
+The same build applies `features/dev/openchamber/patch-proxy-auth.py`, which teaches OpenChamber's
+UI auth a forward-auth login from the configured ingress peers. It checks the raw TCP peer address,
+never `req.ip` or a forwarded header, requires a non-empty `X-Authentik-Username` (the ingress
+strips client-supplied `X-Authentik-*` headers before forward-auth copies the trusted ones), and
+mints a normal session cookie with the same JWT so session-only routes, notifications and
+WebSocket upgrades all keep working. Without `OPENCHAMBER_PROXY_AUTH_PEERS` the patch is inert, so
+desktop runtimes and direct WireGuard clients go through the unchanged password and bearer-token
+paths. `checks/openchamber-proxy-auth.nix` guards the patch's shape and rejects trusting
+forwarded addresses.
 
 Every immediate directory in `features/dev/openchamber/plugins/` is merged into the app's own
 built-in registry; an ID or directory collision with an upstream built-in fails the build instead of

@@ -19,6 +19,13 @@ let
     else
       "${primaryHome}/.local/state/openchamber/server-ui-password";
   address = config.my.topology.hosts.${config.networking.hostName}.wireguardIpv4 or null;
+  ingress = config.my.topology.hosts.${config.my.topology.ingressHost} or { };
+  proxyAuthPeers = lib.concatStringsSep "," (
+    lib.filter (value: value != null) [
+      (ingress.wireguardIpv4 or null)
+      (ingress.wireguardIpv6 or null)
+    ]
+  );
   clientHosts = lib.filter (
     name:
     name != config.networking.hostName
@@ -63,7 +70,7 @@ let
       OPENCHAMBER_UI_PASSWORD="$(cat "$password_file")"
       export OPENCHAMBER_UI_PASSWORD
     ''}
-    exec ${packages.server}/bin/openchamber serve --foreground --port ${toString cfg.server.port} --lan --api-only
+    exec ${packages.server}/bin/openchamber serve --foreground --port ${toString cfg.server.port} --lan${lib.optionalString cfg.server.apiOnly " --api-only"}
   '';
   serverPushPlan = pkgs.writeText "openchamber-server-push.json" (
     builtins.toJSON {
@@ -136,6 +143,22 @@ in
         type = lib.types.port;
         default = 7338;
         description = "Headless OpenChamber server port.";
+      };
+      apiOnly = lib.mkOption {
+        type = lib.types.bool;
+        default = true;
+        description = ''
+          Serve the API without the browser interface assets. A published instance must set this
+          to false so it can serve the browser interface.
+        '';
+      };
+      publish = {
+        enable = lib.mkEnableOption "a public name for this server instance, terminated by the ingress";
+        subdomain = lib.mkOption {
+          type = lib.types.str;
+          default = "openchamber";
+          description = "Subdomain under the site zone that the published instance answers on.";
+        };
       };
       uiPasswordSecret = lib.mkOption {
         type = lib.types.nullOr lib.types.str;
@@ -283,6 +306,21 @@ in
         assertion = !cfg.claudeCode.enable || hasServer;
         message = "OpenChamber Claude Code requires the server or both role";
       }
+
+      {
+        assertion = !cfg.server.publish.enable || hasServer;
+        message = "OpenChamber can only publish an instance that serves the server role";
+      }
+
+      {
+        assertion = !cfg.server.publish.enable || !cfg.server.apiOnly;
+        message = "OpenChamber server.publish requires server.apiOnly = false to serve the browser interface";
+      }
+
+      {
+        assertion = !cfg.server.publish.enable || proxyAuthPeers != "";
+        message = "OpenChamber server.publish requires the ingress host to declare a WireGuard address";
+      }
     ];
     sops.secrets =
       lib.listToAttrs (
@@ -389,6 +427,9 @@ in
       }
       // lib.optionalAttrs cfg.claudeCode.enable {
         OPENCODE_CLAUDE_PATH = "${pkgs.claude-code}/bin/claude";
+      }
+      // lib.optionalAttrs cfg.server.publish.enable {
+        OPENCHAMBER_PROXY_AUTH_PEERS = proxyAuthPeers;
       };
       serviceConfig = {
         Type = "simple";
@@ -439,6 +480,35 @@ in
           };
         };
       };
+    # The browser interface reaches a published server through the ingress and its Authentik
+    # forward-auth. It terminates only on the ingress because the outpost answers only there; the
+    # server's own Caddy must not carry the name without a working gate. The instance still keeps
+    # its UI password and client tokens for the direct WireGuard clients and never exempts /api/*,
+    # since the browser interface itself uses the same origin for API and WebSocket traffic.
+    my.contracts.provides.openchamber.publications =
+      lib.optionalAttrs (hasServer && cfg.server.publish.enable)
+        {
+          web = {
+            scope = "public";
+            endpoint = "server";
+            auth = "authentik";
+            subdomain = cfg.server.publish.subdomain;
+            ingressOnly = true;
+            # The instance runs commands and reads files on a real machine, so its audience is the
+            # administrators of the fleet, stated rather than inferred.
+            accessGroups = [ "infra-admins" ];
+            # Live traffic in both directions: terminals and message streams are WebSockets and event
+            # feeds are server-sent events. Buffering either turns a live session into one that answers
+            # after the fact, so flush as responses arrive and keep reads open well past a request.
+            proxyOptions = ''
+              flush_interval -1
+              transport http {
+                read_timeout 3600s
+                write_timeout 3600s
+              }
+            '';
+          };
+        };
     my.features.system.networking.ssh.admitsHosts = lib.attrNames cfg.peers;
     home-manager.sharedModules = lib.optionals hasDesktop [ ./home.nix ];
   };

@@ -63,11 +63,16 @@ let
     path = ./patch-limit-failover.py;
     name = "patch-openchamber-limit-failover.py";
   };
+  patchProxyAuth = builtins.path {
+    path = ./patch-proxy-auth.py;
+    name = "patch-openchamber-proxy-auth.py";
+  };
   # Upstream overrides installPhase; this stdenv does not run postInstall for a custom phase, so
   # append the extension injection here rather than relying on the hook.
   core = original.passthru.core.overrideAttrs (old: {
     postPatch = (old.postPatch or "") + ''
       ${pkgs.python3}/bin/python ${patchLimitFailover} .
+      ${pkgs.python3}/bin/python ${patchProxyAuth} .
     '';
     installPhase = old.installPhase + ''
       root="$out/lib/openchamber/packages/web/build/server/built-in-extensions"
