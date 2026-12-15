@@ -1,6 +1,6 @@
 {
-  "version": "2.39.1",
-  "digest": "sha256:2ffa22fa1af4d259e5ee0c451afa48e7bfe7695d46ec73dfcfdc2bcac3b0371b",
+  "version": "2.39.2",
+  "digest": "sha256:372af7fc6d6a9c548bd1af6ae4d91fe86727b86eb2912fa075716d1535394a4d",
   "upstream": {
     "type": "oci-image",
     "owner": "Viren070",
