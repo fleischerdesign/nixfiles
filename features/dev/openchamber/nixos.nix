@@ -507,6 +507,11 @@ in
                 write_timeout 3600s
               }
             '';
+            # Loading the browser interface fans out dozens of GETs to distinct /api endpoints within
+            # seconds; CrowdSec's crawl scenario reads that as a crawler and banned a real browser.
+            crowdsec.exemptScenarios = [
+              "crowdsecurity/http-crawl-non_statics"
+            ];
           };
         };
     my.features.system.networking.ssh.admitsHosts = lib.attrNames cfg.peers;
