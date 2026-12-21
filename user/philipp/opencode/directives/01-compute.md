@@ -16,8 +16,8 @@ is the control-plane host and is not meant for CPU- or memory-heavy work.
 - A project must be prepared on the machine first (sidebar project menu `Use on a machine…` with
   the existing checkout). If it is missing there or no machine is reachable, say so and ask instead
   of running the heavy step on the hub or a public cloud host.
-- Run the Nix gate serially (`--max-jobs 1`) on the machine. Report the machine, checkout or
-  revision, the exact command and its final status; a started session or job is not a result, and a
-  run from another checkout is not evidence for the current one.
+- Run the Nix gate on the machine. Report the machine, checkout or revision, the exact command and
+  its final status; a started session or job is not a result, and a run from another checkout is not
+  evidence for the current one.
 - Run long work in the machine session where it belongs and keep the user able to open that session
   from the sidebar; do not hide it behind an unmanaged local background process.
