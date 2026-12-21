@@ -139,6 +139,13 @@ def reconcile(path, desired):
                 if not (isinstance(item, dict) and is_managed(item.get("id")))
             ]
         current.pop("nixfilesPendingRevocations", None)
+        for key in ("nodeAgentSlots", "autoIncludesLocal", "nodeProjectsRoot", "machinePreviewDomain"):
+            if key not in desired:
+                continue
+            if desired[key] is None:
+                current.pop(key, None)
+            else:
+                current[key] = desired[key]
         default = current.get("desktopDefaultHostId", "")
         if "desktopDefaultHostId" in desired:
             current["desktopDefaultHostId"] = desired["desktopDefaultHostId"]

@@ -23,11 +23,10 @@
       apiOnly = false;
       publish.enable = true;
     };
-    machines.projects = {
-      hom-wrk-01 = [
-        "/home/philipp/dev/zunft"
-        "/home/philipp/dev/lifecycle-tool"
-      ];
+    machines.thisComputer = {
+      nodeAgentSlots = 4;
+      autoIncludesLocal = true;
+      nodeProjectsRoot = "/home/philipp/dev";
     };
   };
 

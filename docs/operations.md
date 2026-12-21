@@ -241,27 +241,29 @@ OpenChamber's own SSH enrollment route. The `openchamber-machines` system servic
 and every ten minutes, as the primary user) runs `features/dev/openchamber/machines.py` against the
 local hub API. It logs in with the hub UI password, calls `POST /api/openchamber/nodes` with
 `{ method: "ssh", destination, port, command: "/run/current-system/sw/bin/openchamber" }` for each
-declared machine, PATCHes `{ name, agents: true, auto: true }`, and binds the declared satellite
-projects with `PUT /api/openchamber/nodes/<id>/satellite { directory, files: [] }`. The command runs
-on the machine as the primary user, calls `openchamber connect-url --json --kind hub --port 7338`
+declared machine. When it creates a machine it PATCHes `{ name, agents: true, auto: true }`
+once; later runs leave the runtime's agent/auto switches, satellite projects and window
+connections alone. The command runs on the machine as the primary user, calls
+`openchamber connect-url --json --kind hub --port 7338`
 for a single-use pairing link, and redeems it over the same SSH route; no machine password or
 token is stored in nixfiles. Nodes this helper creates are tracked in
 `~/.local/state/openchamber/nixfiles-machines.json`; a retired declaration calls
 `DELETE /api/openchamber/nodes/<id>`, which revokes the hub token on the machine as well. An offline
 machine is retried by the timer and does not fail the unit. The machine's own `openchamber` binary
 is installed system-wide by the headless role, so the absolute command is stable. New machines
-start with agents off; the helper turns agents and auto placement on for declared machines.
+start with agents off; the helper turns agents and auto placement on when it enrolls them.
 
-`machines.projects` names hub project directories that each declared machine keeps ready. The hub
-must already have the project registered (the satellite binding uses its git repository identity
-and origin); the machine uses a matching existing checkout or clones once into its
-`nodeProjectsRoot` (default `~/projects`), registers the project, fetches before new sessions and on
-a timer, and starts new sessions in worktrees when the project is kept ready. Boundary files are
-optional gitignored files sent over the sealed file route; this configuration sends none because
-the repositories carry their own configuration. The workstation already has `~/dev/zunft`; a
-project only present on the workstation (the aosp tree, whose hub directory is an empty stub)
-cannot be bound from the hub and is registered on that machine directly. Projects on the hub and
-the machine share notes, todos, plans and memory by repository identity.
+Project satellites belong to the OpenChamber runtime, not to Nixfiles: which hub projects a machine
+keeps ready, which checkout or clone they use and which gitignored files travel with them are bound
+and unbound in the UI and stored in OpenChamber's own state. The hub must already have the project
+registered (the binding uses its git repository identity and origin). The machine uses a matching
+existing checkout or clones once into its `nodeProjectsRoot` (declared per host under
+`machines.thisComputer`, here `/home/philipp/dev` instead of the upstream default `~/projects`),
+registers the project, fetches it every ten minutes and before new sessions, and starts new
+sessions in a worktree from the default branch. Boundary files are optional gitignored files sent
+over the sealed file route; Nixfiles sends neither bindings nor file lists and leaves existing
+runtime bindings untouched. Projects on the hub and the machine share notes, todos, plans and
+memory by repository identity.
 
 The reverse direction — desktop windows connecting to the hub — uses the window half of the same
 registry. `openchamber-server-enroll` and its timer on the hub
@@ -275,14 +277,16 @@ and atomic mode-0600 writes. Its reconcile pass runs at activation and through t
 `openchamber-enrollment` user timer; it preserves unmanaged window entries, keeps tokens across
 switches, updates URLs and retires managed entries that are no longer declared. A desktop no longer
 declared on the hub has its cached client token revoked through the hub admin API.
-`features/dev/openchamber/reconcile.py` (activation only) strips nixfiles-owned legacy
-`desktopHosts`/`desktopSshInstances` entries from `settings.json`, leaves interactive legacy
-entries for OpenChamber's one-time import, removes the old pending-revocation key, and owns only
-the desktop settings that Nixfiles declares: local port, LAN access, `desktopDefaultHostId` and the
-mode-0600 UI password. OpenChamber 2.10+ imports legacy hosts once and never re-reads them from
-settings, so the registry is the single source after migration. The helpers never write tokens into
-the Nix store or process arguments; SSH delivery uses stdin. The `openchamber-legacy-cleanup`
-oneshot and timer remove the retired Tug/Fleet runtime extension through the local OpenChamber API
+`features/dev/openchamber/settings.nix` and `reconcile.py` (activation only on every role) strip
+nixfiles-owned legacy `desktopHosts`/`desktopSshInstances` entries from `settings.json`, leave
+interactive legacy entries for OpenChamber's one-time import, remove the old pending-revocation
+key, and own the instance settings declared under `machines.thisComputer`: `nodeAgentSlots`,
+`autoIncludesLocal`, `nodeProjectsRoot` and `machinePreviewDomain` (null removes the key). On
+desktop hosts they also own the desktop settings that Nixfiles declares: local port, LAN access,
+`desktopDefaultHostId` and the mode-0600 UI password. OpenChamber 2.10+ imports legacy hosts once
+and never re-reads them from settings, so the registry is the single source after migration. The
+helpers never write tokens into the Nix store or process arguments; SSH delivery uses stdin. The
+`openchamber-legacy-cleanup` oneshot and timer remove the retired Tug/Fleet runtime extension through the local OpenChamber API
 and delete only its derived legacy state (`~/.config/tug`, `~/.local/state/tug`, `~/.cache/tug`,
 `~/.cache/openchamber-fleet`).
 

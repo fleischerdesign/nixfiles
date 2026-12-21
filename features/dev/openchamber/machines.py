@@ -3,8 +3,9 @@
 The hub owns the machine registry under ~/.config/openchamber/nodes. Enrollment
 uses OpenChamber's own SSH route: the hub asks the machine's openchamber CLI for
 a single-use hub pairing link, redeems it over ssh -W and stores only the token
-in its registry. This helper also keeps the agents/auto switches and satellite
-project bindings of the managed machines in line with the fleet declaration.
+in its registry. The helper sets the initial agents/auto switches once when it
+creates a machine; later changes belong to the runtime like satellites and
+window connections.
 """
 
 import http.cookiejar
@@ -136,34 +137,18 @@ def reconcile(api, plan, state_path):
                 continue
         else:
             print(f"OpenChamber machine present: {name}")
-        try:
-            api.request(
-                f"/api/openchamber/nodes/{node_id}",
-                {"name": name, "agents": True, "auto": True},
-                method="PATCH",
-            )
-        except (OSError, ValueError, urllib.error.HTTPError, urllib.error.URLError) as error:
-            detail = error_detail(error) if isinstance(error, urllib.error.HTTPError) else type(error).__name__
-            failures.append(f"machine {name}: settings failed ({detail})")
-        for directory in machine.get("projects", []):
+        if previous.get(name) != node_id:
             try:
-                answer = api.request(
-                    f"/api/openchamber/nodes/{node_id}/satellite",
-                    {"directory": directory, "files": []},
-                    method="PUT",
+                api.request(
+                    f"/api/openchamber/nodes/{node_id}",
+                    {"name": name, "agents": True, "auto": True},
+                    method="PATCH",
                 )
-                for status in answer.get("satellite", []) if isinstance(answer, dict) else []:
-                    if isinstance(status, dict) and status.get("state") in ("failed", "needs_sign_in"):
-                        failures.append(
-                            f"machine {name}: project {directory} is {status['state']}"
-                            + (f" ({status['error']})" if status.get("error") else "")
-                        )
-            except urllib.error.HTTPError as error:
-                failures.append(
-                    f"machine {name}: project {directory} not bound ({error_detail(error)})"
-                )
-            except (OSError, ValueError, urllib.error.URLError) as error:
-                failures.append(f"machine {name}: project {directory} failed ({type(error).__name__})")
+            except (OSError, ValueError, urllib.error.HTTPError, urllib.error.URLError) as error:
+                detail = error_detail(error) if isinstance(error, urllib.error.HTTPError) else type(error).__name__
+                failures.append(f"machine {name}: settings failed ({detail})")
+                changed = True
+                continue
         next_state[name] = node_id
         if previous.get(name) != node_id:
             changed = True

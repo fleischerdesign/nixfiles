@@ -89,6 +89,30 @@ class State(unittest.TestCase):
             settings.reconcile(path, desired)
             self.assertEqual(json.loads(path.read_text())["desktopUiPassword"], password)
 
+    def test_instance_machine_settings_are_owned_and_null_clears(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "settings.json"
+            path.write_text(json.dumps({
+                "theme": "custom",
+                "nodeAgentSlots": 2,
+                "autoIncludesLocal": False,
+                "nodeProjectsRoot": "/old",
+                "machinePreviewDomain": "https://preview.old.example",
+            }))
+            desired = {
+                "nodeAgentSlots": 4,
+                "autoIncludesLocal": True,
+                "nodeProjectsRoot": "/home/philipp/dev",
+                "machinePreviewDomain": None,
+            }
+            settings.reconcile(path, desired)
+            current = json.loads(path.read_text())
+            self.assertEqual(current["theme"], "custom")
+            self.assertEqual(current["nodeAgentSlots"], 4)
+            self.assertTrue(current["autoIncludesLocal"])
+            self.assertEqual(current["nodeProjectsRoot"], "/home/philipp/dev")
+            self.assertNotIn("machinePreviewDomain", current)
+
     def test_invalid_state_is_not_replaced(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "settings.json"

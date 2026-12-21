@@ -37,8 +37,6 @@ class FakeApi:
             return {"node": node, "updated": False}
         if route.startswith("/api/openchamber/nodes/") and verb == "PATCH":
             return {"ok": True}
-        if route.endswith("/satellite") and verb == "PUT":
-            return {"satellite": []}
         if route.startswith("/api/openchamber/nodes/") and verb == "DELETE":
             node_id = route.rsplit("/", 1)[1]
             self.nodes = [node for node in self.nodes if node.get("id") != node_id]
@@ -52,7 +50,6 @@ PLAN = {
             "destination": "philipp@10.10.100.20",
             "port": 7338,
             "command": "/run/current-system/sw/bin/openchamber",
-            "projects": ["/home/philipp/dev/zunft"],
         }
     }
 }
@@ -88,7 +85,7 @@ class Machines(unittest.TestCase):
             self.assertIn(("/api/client-auth/clients/id-legacy", "short", "DELETE"), calls)
             self.assertEqual(json.loads(cache.read_text()), {"kept": {"token": "kept-token", "clientId": "id-kept"}})
 
-    def test_enroll_configure_bind_and_remove_retired_machine(self):
+    def test_enroll_initial_flags_and_remove_retired_machine(self):
         api = FakeApi()
         with tempfile.TemporaryDirectory() as directory:
             state = Path(directory) / "nixfiles-machines.json"
@@ -114,15 +111,13 @@ class Machines(unittest.TestCase):
             self.assertIn(("PATCH", f"/api/openchamber/nodes/{node_id}", {
                 "name": "hom-wrk-01", "agents": True, "auto": True,
             }), calls)
-            self.assertIn(("PUT", f"/api/openchamber/nodes/{node_id}/satellite", {
-                "directory": "/home/philipp/dev/zunft", "files": [],
-            }), calls)
+            self.assertFalse([call for call in calls if call[0] == "PUT"])
             saved = json.loads(state.read_text())
             self.assertEqual(saved["machines"]["hom-wrk-01"], node_id)
             self.assertEqual(state.stat().st_mode & 0o777, 0o600)
             api.calls.clear()
             machines.reconcile(api, PLAN, state)
-            self.assertNotIn("POST", [call[0] for call in api.calls])
+            self.assertEqual(api.calls, [("GET", "/api/openchamber/nodes", None)])
             self.assertEqual(json.loads(state.read_text())["machines"]["hom-wrk-01"], node_id)
             api.calls.clear()
             machines.reconcile(api, {"machines": {}}, state)

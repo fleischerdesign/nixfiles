@@ -82,11 +82,10 @@ let
   machinesPlan = pkgs.writeText "openchamber-machines.json" (
     builtins.toJSON {
       host = config.networking.hostName;
-      machines = lib.mapAttrs (name: peer: {
+      machines = lib.mapAttrs (_: peer: {
         destination = "${peer.user}@${peer.address}";
         port = peer.machinePort;
         command = "/run/current-system/sw/bin/openchamber";
-        projects = cfg.machines.projects.${name} or [ ];
       }) cfg.peers;
     }
   );
@@ -175,13 +174,36 @@ in
       };
     };
     machines = {
-      projects = lib.mkOption {
-        type = lib.types.attrsOf (lib.types.listOf lib.types.str);
-        default = { };
-        description = ''
-          Hub project directories kept ready on each declared machine, keyed by the machine's
-          host name. Project paths are registered projects of the hub.
-        '';
+      thisComputer = {
+        nodeAgentSlots = lib.mkOption {
+          type = lib.types.nullOr (lib.types.ints.between 1 64);
+          default = null;
+          description = ''
+            Maximum number of concurrent root agent sessions admitted on this computer. Null uses
+            OpenChamber's hardware-derived default.
+          '';
+        };
+        autoIncludesLocal = lib.mkOption {
+          type = lib.types.bool;
+          default = true;
+          description = "Let automatic machine selection choose this computer.";
+        };
+        nodeProjectsRoot = lib.mkOption {
+          type = lib.types.nullOr lib.types.str;
+          default = null;
+          description = ''
+            Folder where projects another OpenChamber keeps ready on this computer are cloned.
+            Null leaves OpenChamber's default (~/projects).
+          '';
+        };
+        machinePreviewDomain = lib.mkOption {
+          type = lib.types.nullOr lib.types.str;
+          default = null;
+          description = ''
+            HTTPS origin for browser previews of dev servers on other machines. Null removes the
+            setting.
+          '';
+        };
       };
     };
     autostart = lib.mkOption {
@@ -305,15 +327,6 @@ in
       {
         assertion = !isHub || lib.all (peer: peer.role != "desktop") (lib.attrValues cfg.peers);
         message = "OpenChamber hub machines require role = \"both\" (or server) on every declared desktop peer";
-      }
-
-      {
-        assertion =
-          lib.all (name: builtins.hasAttr name cfg.peers) (lib.attrNames cfg.machines.projects)
-          && lib.all (projects: lib.all (directory: lib.hasPrefix "/" directory) projects) (
-            lib.attrValues cfg.machines.projects
-          );
-        message = "OpenChamber machine projects must name declared machines and absolute hub project directories";
       }
 
       {
@@ -582,6 +595,6 @@ in
     my.features.system.networking.ssh.admitsHosts = lib.unique (
       lib.attrNames cfg.peers ++ lib.attrNames cfg.serverPeers
     );
-    home-manager.sharedModules = lib.optionals hasDesktop [ ./home.nix ];
+    home-manager.sharedModules = [ ./settings.nix ] ++ lib.optionals hasDesktop [ ./home.nix ];
   };
 }

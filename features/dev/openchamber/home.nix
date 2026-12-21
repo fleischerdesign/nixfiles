@@ -44,17 +44,6 @@ let
         --qr "$@"
     '';
   };
-  desired = pkgs.writeText "openchamber-settings.json" (
-    builtins.toJSON {
-      desktopSshInstances = [ ];
-      desktopLocalPort = cfg.port;
-      desktopLanAccessEnabled = true;
-      desktopDefaultHostId =
-        if cfg.defaultHost == null then "local" else "nixfiles-server:${cfg.defaultHost}";
-      desktopUiPasswordPath =
-        if cfg.uiPasswordSecret == null then null else osConfig.sops.secrets.${cfg.uiPasswordSecret}.path;
-    }
-  );
   portCheck = pkgs.writeShellScript "openchamber-port-check" ''
     set -eu
     port=${toString cfg.port}
@@ -122,10 +111,6 @@ in
 
     home.activation.openchamberPort = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
       run ${portCheck}
-    '';
-    home.activation.openchamber = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
-      run ${pkgs.python3}/bin/python ${file ./reconcile.py} \
-        ${lib.escapeShellArg "${config.xdg.configHome}/openchamber/settings.json"} ${desired}
     '';
     home.activation.openchamberHosts = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
       run env XDG_CONFIG_HOME=${lib.escapeShellArg config.xdg.configHome} ${hostEnroll}/bin/openchamber-host-enroll --reconcile

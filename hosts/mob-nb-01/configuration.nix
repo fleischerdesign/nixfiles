@@ -21,6 +21,11 @@
     enable = true;
     role = "both";
     defaultHost = "hom-srv-01";
+    machines.thisComputer = {
+      nodeAgentSlots = 8;
+      autoIncludesLocal = true;
+      nodeProjectsRoot = "/home/philipp/dev";
+    };
   };
   my.features.dev.containers.enable = true;
   my.features.dev.android.enable = true;
