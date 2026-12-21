@@ -14,6 +14,7 @@ from pathlib import Path
 import pwd
 import sys
 import tempfile
+import time
 import urllib.error
 import urllib.request
 
@@ -28,7 +29,20 @@ class NodeApi:
         self.http = urllib.request.build_opener(
             urllib.request.ProxyHandler({}), urllib.request.HTTPCookieProcessor(self.cookies)
         )
-        self.request("/auth/session", {"password": self.password})
+        deadline = time.monotonic() + 120.0
+        while True:
+            try:
+                self.request("/auth/session", {"password": self.password})
+                break
+            except urllib.error.HTTPError as error:
+                if error.code in (401, 403):
+                    raise
+                failure = error
+            except (OSError, ValueError, urllib.error.URLError) as error:
+                failure = error
+            if time.monotonic() >= deadline:
+                raise failure
+            time.sleep(2)
 
     def request(self, route, payload=None, method=None):
         headers = {"Accept": "application/json"}

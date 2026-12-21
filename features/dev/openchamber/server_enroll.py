@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import sys
+import time
 import urllib.error
 import urllib.request
 
@@ -66,10 +67,28 @@ def password_from(path):
     return value
 
 
+def base_url(port):
+    return "http://127.0.0.1:" + str(port)
+
+
+def wait_for_server(port, timeout=120.0):
+    base = base_url(port)
+    deadline = time.monotonic() + timeout
+    last = None
+    while True:
+        try:
+            if request(base, "/health").get("runtime") in ("web", "desktop"):
+                return base
+            raise ValueError("Server is not running")
+        except (OSError, ValueError, urllib.error.URLError) as error:
+            last = error
+        if time.monotonic() >= deadline:
+            raise last or ValueError("Server is not running")
+        time.sleep(2)
+
+
 def bootstrap_token(port, password_path):
-    base = "http://127.0.0.1:" + str(port)
-    if request(base, "/health").get("runtime") not in ("web", "desktop"):
-        raise ValueError("Server is not running")
+    base = wait_for_server(port)
     password = password_from(password_path)
     short = request(
         base,
@@ -89,12 +108,19 @@ def bootstrap_token(port, password_path):
 
 
 def issue(port, password_path, source, bootstrap=None):
+    if bootstrap is None:
+        wait_for_server(port)
+    base = base_url(port)
     cache = load_cache()
     stored = cache_entry(cache.get(source))
     if stored.get("token"):
         try:
-            request("http://127.0.0.1:" + str(port), "/api/config/settings", stored["token"])
+            request(base, "/api/config/settings", stored["token"])
             return {"clientToken": stored["token"]}
+        except urllib.error.HTTPError as error:
+            if error.code not in (401, 403):
+                raise
+            cache.pop(source, None)
         except Exception:
             cache.pop(source, None)
     base, short = bootstrap or bootstrap_token(port, password_path)
@@ -122,6 +148,8 @@ def prune(port, password_path, keep_sources, bootstrap=None):
     removed = [source for source in cache if source not in keep_sources]
     if not removed:
         return []
+    if bootstrap is None:
+        wait_for_server(port)
     base, short = bootstrap or bootstrap_token(port, password_path)
     clients = request(base, "/api/client-auth/clients", short).get("clients", [])
     revoked = []
