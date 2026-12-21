@@ -29,9 +29,10 @@ PEERS_NEEDLE = """export const createUiAuth = ({
   readSettingsFromDiskMigrated,
   clientAuthController = null,
   requireClientAuth = false,
+  accountLogin = null,
 }: UiAuthOptions = {}) => {
   const normalizedPassword = normalizePassword(password);
-  const urlAuthTokens = new Map<string, UrlAuthEntry>();
+  const urlAuthTokens = createUrlAuthTokens();
 """
 
 PEERS_PATCHED = """// nixfiles proxy auth: requests from a trusted reverse proxy that carry an Authentik identity
@@ -64,9 +65,10 @@ export const createUiAuth = ({
   readSettingsFromDiskMigrated,
   clientAuthController = null,
   requireClientAuth = false,
+  accountLogin = null,
 }: UiAuthOptions = {}) => {
   const normalizedPassword = normalizePassword(password);
-  const urlAuthTokens = new Map<string, UrlAuthEntry>();
+  const urlAuthTokens = createUrlAuthTokens();
   const proxyAuthPeers = new Set(
     String(process.env[PROXY_AUTH_PEERS_ENV] ?? '')
       .split(',')
@@ -83,10 +85,10 @@ export const createUiAuth = ({
   };
 """
 
-SESSION_NEEDLE = """  const issueSession = async (req: Request, res: Response, { trustDevice = false } = {}) => {
+SESSION_NEEDLE = """  const issueSession = async (req: Request, res: Response, { trustDevice = false, account = null }: { trustDevice?: boolean; account?: SessionAccount | null } = {}) => {
     const ttlMs = resolveSessionTtlMs(trustDevice);
     const { SignJWT } = await loadJose();
-    const token = await new SignJWT({ type: 'ui-session' })
+    const token = await new SignJWT(account ? sessionClaimsOf(account) : { type: 'ui-session' })
       .setProtectedHeader({ alg: 'HS256' })
       .setIssuedAt()
       .setExpirationTime(ttlMs / 1000 + 's')
@@ -106,9 +108,14 @@ SESSION_PATCHED = """  const createSessionToken = async ({ trustDevice = false }
       .sign(jwtSecret);
   };
 
-  const issueSession = async (req: Request, res: Response, { trustDevice = false } = {}) => {
+  const issueSession = async (req: Request, res: Response, { trustDevice = false, account = null }: { trustDevice?: boolean; account?: SessionAccount | null } = {}) => {
     const ttlMs = resolveSessionTtlMs(trustDevice);
-    const token = await createSessionToken({ trustDevice });
+    const { SignJWT } = await loadJose();
+    const token = await new SignJWT(account ? sessionClaimsOf(account) : { type: 'ui-session' })
+      .setProtectedHeader({ alg: 'HS256' })
+      .setIssuedAt()
+      .setExpirationTime(ttlMs / 1000 + 's')
+      .sign(jwtSecret);
     setSessionCookie(req, res, token, ttlMs);
     return token;
   };
@@ -116,7 +123,7 @@ SESSION_PATCHED = """  const createSessionToken = async ({ trustDevice = false }
   const proxySessionToken = async (req: AuthRequest, res: CookieResponse) => {
     if (!isProxyAuthenticated(req)) return null;
     const existing = getTokenFromRequest(req);
-    if (await isSessionValid(existing)) return existing;
+    if (await isSessionValid(existing, req)) return existing;
     const token = await createSessionToken();
     if (res !== null) {
       const ttlMs = resolveSessionTtlMs(false);
@@ -132,12 +139,20 @@ SESSION_PATCHED = """  const createSessionToken = async ({ trustDevice = false }
   };
 """
 
-GUARDS_NEEDLE = """    const clientAuth = await authenticateClientRequest(req);
+GUARDS_NEEDLE = """  const requireAuth = async (req: Request, res: Response, next: NextFunction) => {
+    if (req.method === 'OPTIONS') {
+      return next();
+    }
+    const token = getTokenFromRequest(req);
+    if (await isSessionValid(token, req)) {
+      return next();
+    }
+    const clientAuth = await authenticateClientRequest(req);
     if (clientAuth) {
       return next();
     }
     clearSessionCookie(req, res);
-    return respondUnauthorized(req, res);
+    return void (answerPendingAccountAccess(req, res) || respondUnauthorized(req, res));
   };
 
   const requireSessionAuth = async (req: Request, res: Response, next: NextFunction) => {
@@ -145,7 +160,7 @@ GUARDS_NEEDLE = """    const clientAuth = await authenticateClientRequest(req);
       return next();
     }
     const token = getTokenFromRequest(req);
-    if (await isSessionValid(token)) {
+    if (await isSessionValid(token, req)) {
       return next();
     }
     clearSessionCookie(req, res);
@@ -153,7 +168,15 @@ GUARDS_NEEDLE = """    const clientAuth = await authenticateClientRequest(req);
   };
 """
 
-GUARDS_PATCHED = """    const clientAuth = await authenticateClientRequest(req);
+GUARDS_PATCHED = """  const requireAuth = async (req: Request, res: Response, next: NextFunction) => {
+    if (req.method === 'OPTIONS') {
+      return next();
+    }
+    const token = getTokenFromRequest(req);
+    if (await isSessionValid(token, req)) {
+      return next();
+    }
+    const clientAuth = await authenticateClientRequest(req);
     if (clientAuth) {
       return next();
     }
@@ -161,7 +184,7 @@ GUARDS_PATCHED = """    const clientAuth = await authenticateClientRequest(req);
       return next();
     }
     clearSessionCookie(req, res);
-    return respondUnauthorized(req, res);
+    return void (answerPendingAccountAccess(req, res) || respondUnauthorized(req, res));
   };
 
   const requireSessionAuth = async (req: Request, res: Response, next: NextFunction) => {
@@ -169,7 +192,7 @@ GUARDS_PATCHED = """    const clientAuth = await authenticateClientRequest(req);
       return next();
     }
     const token = getTokenFromRequest(req);
-    if (await isSessionValid(token)) {
+    if (await isSessionValid(token, req)) {
       return next();
     }
     if (await proxySessionToken(req, res)) {
@@ -182,31 +205,30 @@ GUARDS_PATCHED = """    const clientAuth = await authenticateClientRequest(req);
 
 STATUS_NEEDLE = """    const clientAuth = await authenticateClientRequest(req);
     if (clientAuth) {
-      res.json({ authenticated: true, scope: 'client' });
-      return;
+      return sendSessionStatus(res, 200, { authenticated: true, scope: 'client' });
     }
-    clearSessionCookie(req, res);
-    res.status(401).json({ authenticated: false, locked: true });
+    clearSessionCookie(req, res, true);
+    if (answerPendingAccountAccess(req, res)) return;
+    sendSessionStatus(res, 401, { authenticated: false, locked: true, accountLogin: lockedAccountLogin(accountLoginStatus(), req) });
   };
 """
 
 STATUS_PATCHED = """    const clientAuth = await authenticateClientRequest(req);
     if (clientAuth) {
-      res.json({ authenticated: true, scope: 'client' });
-      return;
+      return sendSessionStatus(res, 200, { authenticated: true, scope: 'client' });
     }
     if (await proxySessionToken(req, res)) {
-      res.json({ authenticated: true });
-      return;
+      return sendSessionStatus(res, 200, { authenticated: true });
     }
-    clearSessionCookie(req, res);
-    res.status(401).json({ authenticated: false, locked: true });
+    clearSessionCookie(req, res, true);
+    if (answerPendingAccountAccess(req, res)) return;
+    sendSessionStatus(res, 401, { authenticated: false, locked: true, accountLogin: lockedAccountLogin(accountLoginStatus(), req) });
   };
 """
 
 RESOLVE_TOKEN_NEEDLE = """  const resolveAuthenticatedSessionToken = async (req: AuthRequest, { allowUrlToken = true } = {}) => {
     const token = getTokenFromRequest(req);
-    if (await isSessionValid(token)) {
+    if (await isSessionValid(token, req)) {
       return token;
     }
     const clientAuth = await authenticateClientRequest(req, { allowUrlToken });
@@ -216,7 +238,7 @@ RESOLVE_TOKEN_NEEDLE = """  const resolveAuthenticatedSessionToken = async (req:
 
 RESOLVE_TOKEN_PATCHED = """  const resolveAuthenticatedSessionToken = async (req: AuthRequest, { allowUrlToken = true } = {}) => {
     const token = getTokenFromRequest(req);
-    if (await isSessionValid(token)) {
+    if (await isSessionValid(token, req)) {
       return token;
     }
     const clientAuth = await authenticateClientRequest(req, { allowUrlToken });
@@ -229,7 +251,7 @@ RESOLVE_TOKEN_PATCHED = """  const resolveAuthenticatedSessionToken = async (req
 
 RESOLVE_CONTEXT_NEEDLE = """  const resolveAuthContext = async (req: AuthRequest, _res: CookieResponse, { allowClientAuth = true, allowUrlToken = true } = {}): Promise<AuthContext | null> => {
     const token = getTokenFromRequest(req);
-    if (await isSessionValid(token)) {
+    if (await isSessionValid(token, req)) {
       return { type: 'session', token };
     }
     if (!allowClientAuth) return null;
@@ -240,7 +262,7 @@ RESOLVE_CONTEXT_NEEDLE = """  const resolveAuthContext = async (req: AuthRequest
 
 RESOLVE_CONTEXT_PATCHED = """  const resolveAuthContext = async (req: AuthRequest, _res: CookieResponse, { allowClientAuth = true, allowUrlToken = true } = {}): Promise<AuthContext | null> => {
     const token = getTokenFromRequest(req);
-    if (await isSessionValid(token)) {
+    if (await isSessionValid(token, req)) {
       return { type: 'session', token };
     }
     const proxyToken = await proxySessionToken(req, _res);
@@ -258,37 +280,42 @@ REPLACEMENTS = [
     ("session minting", SESSION_NEEDLE, SESSION_PATCHED),
     ("auth guards", GUARDS_NEEDLE, GUARDS_PATCHED),
     ("session status", STATUS_NEEDLE, STATUS_PATCHED),
-    ("upgrade token resolution", RESOLVE_TOKEN_NEEDLE, RESOLVE_TOKEN_PATCHED),
+    ("session token resolution", RESOLVE_TOKEN_NEEDLE, RESOLVE_TOKEN_PATCHED),
     ("auth context resolution", RESOLVE_CONTEXT_NEEDLE, RESOLVE_CONTEXT_PATCHED),
 ]
 
+REQUIRED = [
+    MARKER,
+    "OPENCHAMBER_PROXY_AUTH_PEERS",
+    "requestPeerAddress",
+    "x-authentik-username",
+]
 
-def patch(path: Path) -> None:
-    text = path.read_text()
-    if MARKER in text:
-        return
-    added = "".join(replacement for _, _, replacement in REPLACEMENTS)
-    # A fix must never bypass the app's own auth outside the configured ingress peers.
-    if "req.ip" in added or "x-forwarded-for" in added.lower():
-        raise SystemExit(f"{path}: proxy auth must match the raw TCP peer, not forwarded addresses")
-    for label, needle, replacement in REPLACEMENTS:
-        count = text.count(needle)
-        if count != 1:
-            raise SystemExit(
-                f"{path}: expected exactly one {label} block, found {count}. "
-                "OpenChamber's ui-auth shape changed; review the proxy-auth patch."
-            )
-        text = text.replace(needle, replacement, 1)
-    path.write_text(text)
+
+def replace_once(text: str, needle: str, replacement: str, name: str) -> str:
+    if replacement in text:
+        return text
+    count = text.count(needle)
+    if count != 1:
+        raise SystemExit(
+            f"{UI_AUTH}: expected exactly one {name} block, found {count}. "
+            "OpenChamber's UI auth shape changed; review the patch."
+        )
+    return text.replace(needle, replacement, 1)
 
 
 def main(root: Path) -> None:
     path = root / UI_AUTH
-    patch(path)
     text = path.read_text()
-    if MARKER not in text or "OPENCHAMBER_PROXY_AUTH_PEERS" not in text:
-        raise SystemExit(f"{path}: proxy-auth patch is missing after patching")
-    print("OpenChamber ui-auth accepts ingress forward-auth from configured peers")
+    for name, needle, replacement in REPLACEMENTS:
+        text = replace_once(text, needle, replacement, name)
+    for required in REQUIRED:
+        if required not in text:
+            raise SystemExit(f"{path}: {required} is missing after patching")
+    if "req.ip" in text or "x-forwarded-for" in text.lower():
+        raise SystemExit(f"{path}: the proxy auth helper must not trust forwarded addresses")
+    path.write_text(text)
+    print("OpenChamber UI auth accepts the configured ingress forward-auth peers")
 
 
 if __name__ == "__main__":

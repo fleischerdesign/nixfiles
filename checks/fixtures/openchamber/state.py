@@ -1,4 +1,4 @@
-"""A switch must preserve interactive state and rotate only changed declared credentials."""
+"""A switch preserves interactive state and keeps declared OpenChamber state consistent."""
 import importlib.util
 import json
 import os
@@ -18,16 +18,18 @@ def load(name, path):
 
 settings = load("settings", sys.argv.pop(1))
 credentials = load("credentials", sys.argv.pop(1))
-pair = load("pair", sys.argv.pop(1))
+hosts = load("hosts", sys.argv.pop(1))
 
 
 class State(unittest.TestCase):
-    def test_switch_preserves_runtime_state_and_removes_retired_peers(self):
+    def test_switch_preserves_runtime_state_and_retires_legacy_hosts(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "settings.json"
+            secret = Path(directory) / "password"
+            secret.write_text("known-password\n")
             initial = {
                 "theme": "custom",
-                "desktopDefaultHostId": "nixfiles:old",
+                "desktopDefaultHostId": "nixfiles-server:old",
                 "fallbackModel": "custom/model",
                 "accountSwitchProviders": ["other"],
                 "desktopSshInstances": [
@@ -37,14 +39,18 @@ class State(unittest.TestCase):
                 ],
                 "desktopHosts": [
                     {"id": "manual", "url": "http://mine"},
-                    {"id": "nixfiles:old"},
-                    {"id": "nixfiles:peer", "url": "http://127.0.0.1:4567", "clientToken": "fixture"},
+                    {"id": "nixfiles-server:old", "url": "http://old:7338", "clientToken": "old"},
+                    {"id": "nixfiles-server:peer", "url": "http://peer:7338"},
                 ],
+                "nixfilesPendingRevocations": [{"id": "nixfiles-server:old"}],
             }
             path.write_text(json.dumps(initial))
             desired = {
-                "desktopSshInstances": [{"id": "nixfiles:peer", "sshCommand": "ssh peer"}],
-                "desktopHosts": [{"id": "nixfiles:peer", "label": "peer", "url": "http://127.0.0.1/"}],
+                "desktopSshInstances": [],
+                "desktopLocalPort": 7337,
+                "desktopLanAccessEnabled": True,
+                "desktopDefaultHostId": "nixfiles-server:hom-srv-01",
+                "desktopUiPasswordPath": str(secret),
             }
             settings.reconcile(path, desired)
             first = json.loads(path.read_text())
@@ -53,125 +59,35 @@ class State(unittest.TestCase):
             self.assertEqual(path.stat().st_ino, inode)
             self.assertEqual(first, json.loads(path.read_text()))
             self.assertEqual(first["theme"], "custom")
-            self.assertEqual(first["desktopDefaultHostId"], "local")
+            self.assertEqual(first["desktopDefaultHostId"], "nixfiles-server:hom-srv-01")
             self.assertEqual(first["fallbackModel"], "custom/model")
             self.assertEqual(first["accountSwitchProviders"], ["other"])
-            self.assertEqual(first["desktopSshInstances"][0], initial["desktopSshInstances"][0])
-            self.assertEqual(first["desktopSshInstances"][1]["auth"], {"sshPassword": "fixture"})
-            self.assertEqual(first["desktopHosts"][1]["url"], "http://127.0.0.1/")
-            self.assertEqual(first["desktopHosts"][1]["clientToken"], "fixture")
-            self.assertNotIn("nixfiles:old", path.read_text())
+            self.assertEqual(first["desktopSshInstances"], [initial["desktopSshInstances"][0]])
+            self.assertEqual(first["desktopHosts"], [initial["desktopHosts"][0]])
+            self.assertNotIn("nixfilesPendingRevocations", first)
+            self.assertEqual(first["desktopUiPassword"], "known-password")
+            self.assertEqual(first["desktopLocalPort"], 7337)
+            self.assertTrue(first["desktopLanAccessEnabled"])
+            self.assertNotIn("desktopUiPasswordPath", first)
             self.assertEqual(path.stat().st_mode & 0o777, 0o600)
 
-    def test_native_migration_drops_the_old_ssh_token_once(self):
-        with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory)/'settings.json'
-            path.write_text(json.dumps({
-                'desktopSshInstances': [{'id': 'nixfiles:peer'}],
-                'desktopHosts': [{'id': 'nixfiles:peer', 'url': 'http://127.0.0.1:4567', 'clientToken': 'old-ssh'}],
-            }))
-            desired = {'desktopSshInstances': [], 'desktopHosts': [
-                {'id': 'nixfiles:peer', 'url': 'http://peer:7337'}]}
-            settings.reconcile(path, desired)
-            migrated = json.loads(path.read_text())
-            self.assertNotIn('clientToken', migrated['desktopHosts'][0])
-            self.assertEqual(migrated['desktopSshInstances'], [])
-            migrated['desktopHosts'][0]['clientToken'] = 'new-native'
-            path.write_text(json.dumps(migrated))
-            settings.reconcile(path, desired)
-            self.assertEqual(json.loads(path.read_text())['desktopHosts'][0]['clientToken'], 'new-native')
-
-    def test_password_secret_and_default_host_are_applied(self):
+    def test_generated_password_is_stable(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "settings.json"
-            secret = Path(directory) / "password"
-            secret.write_text("known-password\n")
             desired = {
                 "desktopSshInstances": [],
-                "desktopHosts": [{"id": "nixfiles:peer", "url": "http://peer:7337"}],
+                "desktopHosts": [],
                 "desktopLocalPort": 7337,
                 "desktopLanAccessEnabled": True,
-                "desktopDefaultHostId": "nixfiles:peer",
-                "desktopUiPasswordPath": str(secret),
+                "desktopDefaultHostId": "local",
             }
             settings.reconcile(path, desired)
             current = json.loads(path.read_text())
-            self.assertEqual(current["desktopUiPassword"], "known-password")
-            self.assertEqual(current["desktopDefaultHostId"], "nixfiles:peer")
-            self.assertNotIn("desktopUiPasswordPath", current)
-            desired["desktopUiPasswordPath"] = None
+            self.assertNotIn("desktopHosts", current)
+            password = current["desktopUiPassword"]
+            self.assertTrue(password)
             settings.reconcile(path, desired)
-            self.assertEqual(json.loads(path.read_text())["desktopUiPassword"], "known-password")
-
-    def test_removed_managed_peer_is_queued_for_revocation(self):
-        with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "settings.json"
-            path.write_text(json.dumps({
-                "desktopHosts": [{
-                    "id": "nixfiles:old", "url": "http://old:7337",
-                    "apiUrl": "http://old:7337", "clientToken": "old-token",
-                }],
-            }))
-            settings.reconcile(path, {
-                "desktopSshInstances": [], "desktopHosts": [],
-            })
-            current = json.loads(path.read_text())
-            self.assertEqual(current["desktopHosts"], [])
-            self.assertEqual(current["nixfilesPendingRevocations"][0]["id"], "nixfiles:old")
-            self.assertEqual(current["nixfilesPendingRevocations"][0]["clientToken"], "old-token")
-
-    def test_pair_bootstraps_and_creates_a_desktop_client(self):
-        calls = []
-
-        def fake_request(base, route, token=None, payload=None, method=None):
-            calls.append((route, token, payload, method))
-            if route == '/health':
-                return {'runtime': 'desktop'}
-            if route == '/auth/session':
-                return {'clientToken': 'short'}
-            if route == '/api/client-auth/clients' and token == 'short':
-                return {'token': 'local-token'}
-            if route == '/api/client-auth/clients' and token == 'local-token':
-                return {'token': 'peer-token'}
-            raise AssertionError(route)
-
-        with tempfile.TemporaryDirectory() as directory:
-            config = Path(directory) / 'openchamber'
-            config.mkdir()
-            path = config / 'settings.json'
-            path.write_text(json.dumps({'desktopLocalPort': 7337, 'desktopUiPassword': 'pw'}))
-            with mock.patch.dict(os.environ, {'XDG_CONFIG_HOME': directory}), \
-                    mock.patch.object(pair, 'request', fake_request):
-                current = pair.read_settings(pair.settings_path())
-                token = pair.bootstrap_token(current, 'http://127.0.0.1:7337')
-                self.assertEqual(token, 'local-token')
-                self.assertEqual(json.loads(path.read_text())['desktopLocalClientToken'], 'local-token')
-                with mock.patch.object(pair, 'ensure_local_token', lambda _: 'local-token'):
-                    result = pair.issue({'peers': {'peer': {}}, 'host': 'source'}, 'peer')
-                self.assertEqual(result, {'clientToken': 'peer-token'})
-                create = [
-                    call for call in calls
-                    if call[0] == '/api/client-auth/clients'
-                    and call[2] and call[2].get('clientKind') == 'desktop'
-                ]
-                self.assertEqual(create[0][2]['dedupeKey'], 'nixfiles:peer')
-
-    def test_pair_keeps_only_unrevoked_pending_peers(self):
-        with tempfile.TemporaryDirectory() as directory:
-            config = Path(directory) / 'openchamber'
-            config.mkdir()
-            path = config / 'settings.json'
-            path.write_text(json.dumps({
-                'nixfilesPendingRevocations': [
-                    {'id': 'nixfiles:a', 'url': 'http://a:7337', 'clientToken': 'a-token'},
-                    {'id': 'nixfiles:b', 'url': 'http://b:7337', 'clientToken': 'b-token'},
-                ],
-            }))
-            with mock.patch.dict(os.environ, {'XDG_CONFIG_HOME': directory}), \
-                    mock.patch.object(pair, 'revoke_peer', lambda entry: entry['id'] == 'nixfiles:a'):
-                pair.reconcile({'peers': {}, 'host': 'source'})
-            pending = json.loads(path.read_text())['nixfilesPendingRevocations']
-            self.assertEqual([item['id'] for item in pending], ['nixfiles:b'])
+            self.assertEqual(json.loads(path.read_text())["desktopUiPassword"], password)
 
     def test_invalid_state_is_not_replaced(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -304,6 +220,74 @@ class State(unittest.TestCase):
             key.write_text('key\n')
             with self.assertRaises(RuntimeError):
                 credentials.reconcile([{'name': 'one', 'path': str(key)}], run)
+
+    def test_host_reconcile_writes_window_registry_and_preserves_unmanaged_nodes(self):
+        plan = {
+            "serverPeers": {
+                "hom-srv-01": {
+                    "id": "nixfiles-server:hom-srv-01",
+                    "label": "hom-srv-01",
+                    "url": "http://10.10.100.2:7338",
+                    "apiUrl": "http://10.10.100.2:7338",
+                    "address": "10.10.100.2",
+                    "port": 7338,
+                }
+            }
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            paths = hosts.registry_paths(directory)
+            paths["directory"].mkdir(parents=True)
+            manual = {
+                "id": "abcdefabcdef",
+                "name": "manual",
+                "serverId": "manual",
+                "source": "manual",
+                "routes": [],
+                "clientId": "",
+                "auto": True,
+                "agents": False,
+                "satellite": [],
+                "addedAt": "2026-12-20T00:00:00.000Z",
+                "lastSeenAt": None,
+                "last": None,
+                "windows": [{"hostId": "manual", "url": "http://manual:7338"}],
+            }
+            paths["nodes"].write_text(json.dumps({"version": 1, "nodes": [manual]}))
+            paths["credentials"].write_text(json.dumps({"abcdefabcdef": {"windows": {"manual": {"clientToken": "manual-token"}}}}))
+            with mock.patch.object(hosts, "health_server_id", return_value="server-id"):
+                count, retired = hosts.reconcile_registry(
+                    paths, plan, {"nixfiles-server:hom-srv-01": "hub-token"}
+                )
+                self.assertEqual((count, retired), (1, []))
+                self.assertEqual(paths["nodes"].stat().st_mode & 0o777, 0o600)
+                document = json.loads(paths["nodes"].read_text())
+                credentials_doc = json.loads(paths["credentials"].read_text())
+                self.assertIn("manual", {node["name"] for node in document["nodes"]})
+                node = next(node for node in document["nodes"] if node["name"] == "hom-srv-01")
+                self.assertRegex(node["id"], r"^[0-9a-f]{12}$")
+                self.assertEqual(node["serverId"], "server-id")
+                self.assertEqual(node["windows"], [{
+                    "hostId": "nixfiles-server:hom-srv-01",
+                    "url": "http://10.10.100.2:7338",
+                    "apiUrl": "http://10.10.100.2:7338",
+                }])
+                self.assertEqual(
+                    credentials_doc[node["id"]]["windows"]["nixfiles-server:hom-srv-01"]["clientToken"],
+                    "hub-token",
+                )
+                self.assertEqual(credentials_doc["abcdefabcdef"]["windows"]["manual"]["clientToken"], "manual-token")
+                self.assertIn("nixfiles-server:hom-srv-01", document["importedDesktopHosts"])
+                reconcile_again, _ = hosts.reconcile_registry(paths, plan)
+                self.assertEqual(reconcile_again, 1)
+                self.assertEqual(json.loads(paths["nodes"].read_text()), document)
+                self.assertEqual(json.loads(paths["credentials"].read_text()), credentials_doc)
+                self.assertFalse(paths["lock"].exists())
+                hosts.reconcile_registry(paths, {"serverPeers": {}})
+                document = json.loads(paths["nodes"].read_text())
+                self.assertEqual([node["name"] for node in document["nodes"]], ["manual"])
+                self.assertEqual(json.loads(paths["credentials"].read_text()), {
+                    "abcdefabcdef": {"windows": {"manual": {"clientToken": "manual-token"}}}
+                })
 
 
 unittest.main()

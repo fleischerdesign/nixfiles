@@ -23,6 +23,12 @@
       apiOnly = false;
       publish.enable = true;
     };
+    machines.projects = {
+      hom-wrk-01 = [
+        "/home/philipp/dev/zunft"
+        "/home/philipp/dev/lifecycle-tool"
+      ];
+    };
   };
 
   my.user.extraGroups = [

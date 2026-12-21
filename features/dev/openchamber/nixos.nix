@@ -11,6 +11,7 @@ let
   peers = lib.filterAttrs (_: system: system.config.my.features.dev.openchamber.enable) systems;
   hasDesktop = cfg.role != "server";
   hasServer = cfg.role != "desktop";
+  isHub = cfg.role == "server";
   primary = config.my.user.primary;
   primaryHome = config.users.users.${primary}.home;
   serverPasswordFile =
@@ -32,7 +33,9 @@ let
     && (config.my.topology.hosts.${name}.hostType or null) == "client"
     && (config.my.topology.hosts.${name}.wireguardIpv4 or null) != null
   ) (lib.attrNames config.my.topology.hosts);
-  endpointClients = lib.unique (lib.attrNames cfg.peers ++ clientHosts);
+  endpointClients = lib.unique (
+    lib.attrNames cfg.peers ++ lib.attrNames cfg.serverPeers ++ clientHosts
+  );
   accountPlan = pkgs.writeText "openchamber-subscriptions.json" (
     builtins.toJSON (
       map (subscription: {
@@ -42,19 +45,10 @@ let
     )
   );
   accountUnit = "openchamber-accounts";
-  tugController = inputs.tug.packages.${pkgs.stdenv.hostPlatform.system}.controller;
-  tugAgent = inputs.tug.packages.${pkgs.stdenv.hostPlatform.system}.tug-agent;
-  tugIroh = inputs.tug.packages.${pkgs.stdenv.hostPlatform.system}.tug-iroh;
-  tugExtension = inputs.tug.packages.${pkgs.stdenv.hostPlatform.system}.extension;
-  tugInstaller = import ./tug-installer.nix { inherit pkgs; };
-  packages =
-    import ./package.nix {
-      inherit lib pkgs;
-      upstream = inputs.openchamber.packages.${pkgs.stdenv.hostPlatform.system};
-    }
-    // {
-      inherit tugExtension tugInstaller;
-    };
+  packages = import ./package.nix {
+    inherit pkgs;
+    upstream = inputs.openchamber.packages.${pkgs.stdenv.hostPlatform.system};
+  };
   serverCommand = pkgs.writeShellScript "openchamber-server" ''
     set -eu
     ${lib.optionalString (cfg.server.uiPasswordSecret != null) ''
@@ -85,6 +79,17 @@ let
     cp ${./server_enroll.py} $out/server_enroll.py
     cp ${./server_push.py} $out/server_push.py
   '';
+  machinesPlan = pkgs.writeText "openchamber-machines.json" (
+    builtins.toJSON {
+      host = config.networking.hostName;
+      machines = lib.mapAttrs (name: peer: {
+        destination = "${peer.user}@${peer.address}";
+        port = peer.machinePort;
+        command = "/run/current-system/sw/bin/openchamber";
+        projects = cfg.machines.projects.${name} or [ ];
+      }) cfg.peers;
+    }
+  );
   serverEnroll = pkgs.writeShellApplication {
     name = "openchamber-server-enroll";
     runtimeInputs = [ pkgs.python3 ];
@@ -125,7 +130,7 @@ in
 {
 
   options.my.features.dev.openchamber = {
-    enable = lib.mkEnableOption "OpenChamber desktop and native fleet pairing";
+    enable = lib.mkEnableOption "OpenChamber desktop and hub machines";
     role = lib.mkOption {
       type = lib.types.enum [
         "desktop"
@@ -134,8 +139,8 @@ in
       ];
       default = "desktop";
       description = ''
-        Desktop installs the Electron client and native fleet pairing. Server installs only a
-        headless `openchamber serve` runtime for clients on other hosts. Both runs both.
+        Desktop installs the Electron client. Server installs the headless OpenChamber hub.
+        Both runs the desktop and a headless server that can act as a machine.
       '';
     };
     server = {
@@ -169,13 +174,15 @@ in
         '';
       };
     };
-    serverOnlyClients = lib.mkOption {
-      type = lib.types.bool;
-      default = false;
-      description = ''
-        When true a desktop exposes only the declared server hosts in its host list: no desktop
-        peers are seeded or enrolled. Local remains the client's offline fallback.
-      '';
+    machines = {
+      projects = lib.mkOption {
+        type = lib.types.attrsOf (lib.types.listOf lib.types.str);
+        default = { };
+        description = ''
+          Hub project directories kept ready on each declared machine, keyed by the machine's
+          host name. Project paths are registered projects of the hub.
+        '';
+      };
     };
     autostart = lib.mkOption {
       type = lib.types.bool;
@@ -237,6 +244,12 @@ in
             user = system.config.my.user.primary;
             address = config.my.topology.hosts.${name}.wireguardIpv4;
             port = system.config.my.features.dev.openchamber.port;
+            machinePort =
+              if system.config.my.features.dev.openchamber.role == "desktop" then
+                system.config.my.features.dev.openchamber.port
+              else
+                system.config.my.features.dev.openchamber.server.port;
+            role = system.config.my.features.dev.openchamber.role;
             sshPort = system.config.my.contracts.provides.ssh.endpoints.ssh.port;
           })
           (
@@ -285,11 +298,22 @@ in
 
       {
         assertion =
-          !hasDesktop
-          || cfg.defaultHost == null
-          || builtins.hasAttr cfg.defaultHost cfg.peers
-          || builtins.hasAttr cfg.defaultHost cfg.serverPeers;
-        message = "OpenChamber defaultHost must name an enabled desktop or server peer";
+          !hasDesktop || cfg.defaultHost == null || builtins.hasAttr cfg.defaultHost cfg.serverPeers;
+        message = "OpenChamber defaultHost must name an enabled server peer";
+      }
+
+      {
+        assertion = !isHub || lib.all (peer: peer.role != "desktop") (lib.attrValues cfg.peers);
+        message = "OpenChamber hub machines require role = \"both\" (or server) on every declared desktop peer";
+      }
+
+      {
+        assertion =
+          lib.all (name: builtins.hasAttr name cfg.peers) (lib.attrNames cfg.machines.projects)
+          && lib.all (projects: lib.all (directory: lib.hasPrefix "/" directory) projects) (
+            lib.attrValues cfg.machines.projects
+          );
+        message = "OpenChamber machine projects must name declared machines and absolute hub project directories";
       }
 
       {
@@ -362,7 +386,7 @@ in
         } ${packages.opencode}/bin/opencode ${accountPlan}";
       };
     };
-    systemd.services.openchamber-server-enroll = lib.mkIf hasServer {
+    systemd.services.openchamber-server-enroll = lib.mkIf isHub {
       description = "Deliver OpenChamber server tokens to declared desktops";
       wantedBy = [ "multi-user.target" ];
       after = [
@@ -371,6 +395,7 @@ in
       ];
       wants = [ "openchamber-server.service" ];
       path = [ pkgs.openssh ];
+      environment.HOME = primaryHome;
       serviceConfig = {
         Type = "oneshot";
         User = primary;
@@ -381,29 +406,75 @@ in
         exec ${pkgs.python3}/bin/python ${serverPush}/server_push.py ${toString cfg.server.port} ${serverPasswordFile} ${serverPushPlan}
       '';
     };
-    systemd.timers.openchamber-server-enroll = lib.mkIf hasServer {
+    systemd.timers.openchamber-server-enroll = lib.mkIf isHub {
       wantedBy = [ "timers.target" ];
       timerConfig = {
         OnBootSec = "2m";
         OnUnitInactiveSec = "10m";
       };
     };
-    systemd.services.tug-extension = lib.mkIf hasServer {
-      description = "Install the Tug OpenChamber runtime extension";
+    systemd.services.openchamber-machines = lib.mkIf isHub {
+      description = "Enroll declared desktops as OpenChamber machines";
       wantedBy = [ "multi-user.target" ];
-      after = [ "openchamber-server.service" ];
+      after = [
+        "${accountUnit}.service"
+        "openchamber-server.service"
+      ];
       wants = [ "openchamber-server.service" ];
+      environment.HOME = primaryHome;
       serviceConfig = {
         Type = "oneshot";
-        RemainAfterExit = true;
-        TimeoutStartSec = 300;
-        ExecStart = "${tugInstaller}/bin/tug-extension-install --mode server --port ${toString cfg.server.port} --password-file ${lib.escapeShellArg serverPasswordFile} --extension ${lib.escapeShellArg "${tugExtension}"} --timeout 240";
+        User = primary;
+        WorkingDirectory = primaryHome;
+        UMask = "0077";
+        TimeoutStartSec = 180;
       };
+      script = ''
+        exec ${pkgs.python3}/bin/python ${
+          builtins.path {
+            path = ./machines.py;
+            name = "openchamber-machines.py";
+          }
+        } ${toString cfg.server.port} ${lib.escapeShellArg serverPasswordFile} ${machinesPlan}
+      '';
     };
-    systemd.timers.tug-extension = lib.mkIf hasServer {
+    systemd.timers.openchamber-machines = lib.mkIf isHub {
       wantedBy = [ "timers.target" ];
       timerConfig = {
         OnBootSec = "3m";
+        OnUnitInactiveSec = "10m";
+      };
+    };
+    systemd.services.openchamber-legacy-cleanup = {
+      description = "Remove retired OpenChamber runtime extension and legacy state";
+      wantedBy = [ "multi-user.target" ];
+      after = [ "home-manager-${primary}.service" ];
+      environment = {
+        HOME = primaryHome;
+        XDG_CONFIG_HOME = "${primaryHome}/.config";
+      };
+      serviceConfig = {
+        Type = "oneshot";
+        User = primary;
+        WorkingDirectory = primaryHome;
+        UMask = "0077";
+        TimeoutStartSec = 120;
+      };
+      script = ''
+        exec ${pkgs.python3}/bin/python ${
+          builtins.path {
+            path = ./cleanup.py;
+            name = "openchamber-legacy-cleanup.py";
+          }
+        } "${primaryHome}/.config/openchamber/settings.json" ${
+          if hasServer then toString cfg.server.port else "''"
+        } ${if hasServer then lib.escapeShellArg serverPasswordFile else "''"}
+      '';
+    };
+    systemd.timers.openchamber-legacy-cleanup = {
+      wantedBy = [ "timers.target" ];
+      timerConfig = {
+        OnBootSec = "2m";
         OnUnitInactiveSec = "10m";
       };
     };
@@ -422,8 +493,6 @@ in
       environment = {
         HOME = primaryHome;
         XDG_CONFIG_HOME = "${primaryHome}/.config";
-        TUG_AGENT_PATH = "/run/current-system/sw/bin/tug-agent";
-        TUG_SSH_PATH = "${pkgs.openssh}/bin/ssh";
       }
       // lib.optionalAttrs cfg.claudeCode.enable {
         OPENCODE_CLAUDE_PATH = "${pkgs.claude-code}/bin/claude";
@@ -445,20 +514,16 @@ in
             "ui-password:${config.sops.secrets.${cfg.server.uiPasswordSecret}.path}";
       };
     };
-    environment.systemPackages = [
-      tugAgent
-      tugController
-      # Controller-side helper for the iroh transport. The extension resolves
-      # `tug-iroh` from PATH; /run/current-system/sw/bin is on it.
-      tugIroh
-    ]
-    ++ lib.optionals hasServer [
-      packages.server
-      packages.opencode
-      serverPair
-      serverEnroll
-    ]
-    ++ lib.optionals (hasServer && cfg.claudeCode.enable) [ pkgs.claude-code ];
+    environment.systemPackages =
+      lib.optionals hasServer [
+        packages.server
+        packages.opencode
+      ]
+      ++ lib.optionals isHub [
+        serverPair
+        serverEnroll
+      ]
+      ++ lib.optionals (hasServer && cfg.claudeCode.enable) [ pkgs.claude-code ];
     my.contracts.provides.openchamber.endpoints =
       lib.optionalAttrs hasDesktop {
         desktop = {
@@ -514,7 +579,9 @@ in
             ];
           };
         };
-    my.features.system.networking.ssh.admitsHosts = lib.attrNames cfg.peers;
+    my.features.system.networking.ssh.admitsHosts = lib.unique (
+      lib.attrNames cfg.peers ++ lib.attrNames cfg.serverPeers
+    );
     home-manager.sharedModules = lib.optionals hasDesktop [ ./home.nix ];
   };
 }

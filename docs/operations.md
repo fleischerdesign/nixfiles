@@ -203,92 +203,115 @@ failed refresh restores the previous manifest and leaves errors on stderr.
 ## OpenChamber workspaces
 
 `my.features.dev.openchamber.enable` installs OpenChamber Desktop on `hom-wrk-01` and
-`mob-nb-01` (`role = "desktop"`) and the headless OpenChamber runtime on `hom-srv-01`
-(`role = "server"`). `role = "both"` runs the desktop and the headless server on
-one host, with different ports. Clients use the desktops for local work and the server runtimes for
-work that must outlive a laptop.
+`mob-nb-01` (`role = "both"`) and the headless OpenChamber hub on `hom-srv-01`
+(`role = "server"`). A `both` host runs the desktop on `port` (default 7337) and a headless
+OpenChamber server on `server.port` (default 7338); the server is an API machine endpoint for the
+hub, so the workstation and notebook stay usable as compute machines after boot even without a
+graphical login. The desktop windows still connect to the hub as clients.
 
-The desktop's network port is declared once by the feature's `port` option (default 7337).
-Activation first checks that the port is free or already served by a running desktop with the
-`desktop` runtime; another listener fails the switch instead of letting the app fall back to a
-random port. Activation merges the port and network access into writable desktop settings. Existing
-UI passwords are retained; if `uiPasswordSecret` names a SOPS secret, its value becomes the desktop
-password, otherwise a fresh device gets a random password stored only in its mode-0600 settings file.
-The endpoint contract admits the other enabled OpenChamber hosts and every inventory host with
-`hostType = "client"` over WireGuard; that includes the phone without giving it a NixOS host entry.
-The feature's `autostart` option (default on) writes the XDG autostart entry at
+The desktop's network port is declared once by the feature's `port` option. Activation first checks
+that the port is free or already served by a running desktop with the `desktop` runtime; another
+listener fails the switch instead of letting the app fall back to a random port. Activation merges
+the port and network access into writable desktop settings. Existing UI passwords are retained; if
+`uiPasswordSecret` names a SOPS secret, its value becomes the desktop password, otherwise a fresh
+device gets a random password stored only in its mode-0600 settings file. The endpoint contract
+admits the other enabled OpenChamber hosts (machine peers and server peers) and every inventory
+host with `hostType = "client"` over WireGuard; that includes the phone without giving it a NixOS
+host entry. `ssh.admitsHosts` likewise admits the declared OpenChamber peers. The feature's
+`autostart` option (default on) writes the XDG autostart entry at
 `${XDG_CONFIG_HOME}/autostart/openchamber.desktop`; the desktop's own checkbox reflects the file's
-existence, and the next activation restores an entry disabled in the app. The entry points at the Nix
-wrapper and the pinned OpenCode CLI is also on the session PATH, because the desktop rewrites
-`Exec` to its raw Electron path at startup. A device's desktop must be running to use its
-workspace.
+existence, and the next activation restores an entry disabled in the app. The entry points at the
+Nix wrapper and the pinned OpenCode CLI is also on the session PATH, because the desktop rewrites
+`Exec` to its raw Electron path at startup.
 
-### One server, thin clients
+OpenChamber's machines feature is a hub-and-spoke topology: clients (desktop windows, browser,
+phone) talk only to the hub, and the hub holds the machine registry and routes machine requests
+under `/api/openchamber/nodes/<id>/…`. Machines answer only their hub (no transit). The registry is
+OpenChamber's runtime state under `~/.config/openchamber/nodes/` (`nodes.json`,
+`credentials.json` and the upstream exclusive `registry.lock`); a machine is another OpenChamber
+server identified by its `serverId`, with one `hub` client token per hub. The hub's `openchamber`
+server is the published instance on `openchamber.vyrx.de` and the authoritative web UI; the
+desktops' windows default to it through `defaultHost`.
 
-The server role is the session authority. Desktop clients seed one host per server-role host
-(`nixfiles-server:<name>`) and default to `defaultHost` (the home server), so a session starts on the
-server, not locally; `local` remains only as the offline fallback.
+The hub's machine list is declared implicitly by the feature: on a `role = "server"` host,
+`cfg.peers` is every other enabled host whose role is not `server`, and every such peer is a
+machine of the hub. A hub machine peer must run the headless server (`role = "both"` here, never a
+desktop-only host), because the machine endpoint uses `server.port` and the hub connects through
+OpenChamber's own SSH enrollment route. The `openchamber-machines` system service (oneshot at boot
+and every ten minutes, as the primary user) runs `features/dev/openchamber/machines.py` against the
+local hub API. It logs in with the hub UI password, calls `POST /api/openchamber/nodes` with
+`{ method: "ssh", destination, port, command: "/run/current-system/sw/bin/openchamber" }` for each
+declared machine, PATCHes `{ name, agents: true, auto: true }`, and binds the declared satellite
+projects with `PUT /api/openchamber/nodes/<id>/satellite { directory, files: [] }`. The command runs
+on the machine as the primary user, calls `openchamber connect-url --json --kind hub --port 7338`
+for a single-use pairing link, and redeems it over the same SSH route; no machine password or
+token is stored in nixfiles. Nodes this helper creates are tracked in
+`~/.local/state/openchamber/nixfiles-machines.json`; a retired declaration calls
+`DELETE /api/openchamber/nodes/<id>`, which revokes the hub token on the machine as well. An offline
+machine is retried by the timer and does not fail the unit. The machine's own `openchamber` binary
+is installed system-wide by the headless role, so the absolute command is stable. New machines
+start with agents off; the helper turns agents and auto placement on for declared machines.
 
-Enrollment runs server → desktop, because desktops do not have a primary-user SSH path to the
-servers while servers do. `openchamber-server-enroll` (oneshot at boot, then every ten minutes) mints
-one client token per declared desktop through the server's UI password and delivers it over SSH as
-the primary user; `tug-pair --set-server-token` verifies it against
-`/api/config/settings` and writes the host entry. Tokens travel over stdin, never argv or logs, and a
-removed desktop is revoked through the existing pending-revocation path.
+`machines.projects` names hub project directories that each declared machine keeps ready. The hub
+must already have the project registered (the satellite binding uses its git repository identity
+and origin); the machine uses a matching existing checkout or clones once into its
+`nodeProjectsRoot` (default `~/projects`), registers the project, fetches before new sessions and on
+a timer, and starts new sessions in worktrees when the project is kept ready. Boundary files are
+optional gitignored files sent over the sealed file route; this configuration sends none because
+the repositories carry their own configuration. The workstation already has `~/dev/zunft`; a
+project only present on the workstation (the aosp tree, whose hub directory is an empty stub)
+cannot be bound from the hub and is registered on that machine directly. Projects on the hub and
+the machine share notes, todos, plans and memory by repository identity.
 
-Mobile clients pair with `openchamber-server-pair` on the server instead of the desktop helper.
+The reverse direction — desktop windows connecting to the hub — uses the window half of the same
+registry. `openchamber-server-enroll` and its timer on the hub
+(`features/dev/openchamber/server_push.py`) mint one `desktop` client token per declared desktop
+through the hub's own admin API, cache the token and its client id in
+`~/.local/state/openchamber/server-client-tokens.json`, and deliver it over SSH to the desktop's
+`openchamber-host-enroll --set-hub <hub>` helper. The helper verifies the token against the hub,
+then reconciles the window entry (`hostId: nixfiles-server:<hub>`, the WireGuard URL, and the token
+in `credentials.json`) in `~/.config/openchamber/nodes/` using the upstream exclusive registry lock
+and atomic mode-0600 writes. Its reconcile pass runs at activation and through the
+`openchamber-enrollment` user timer; it preserves unmanaged window entries, keeps tokens across
+switches, updates URLs and retires managed entries that are no longer declared. A desktop no longer
+declared on the hub has its cached client token revoked through the hub admin API.
+`features/dev/openchamber/reconcile.py` (activation only) strips nixfiles-owned legacy
+`desktopHosts`/`desktopSshInstances` entries from `settings.json`, leaves interactive legacy
+entries for OpenChamber's one-time import, removes the old pending-revocation key, and owns only
+the desktop settings that Nixfiles declares: local port, LAN access, `desktopDefaultHostId` and the
+mode-0600 UI password. OpenChamber 2.10+ imports legacy hosts once and never re-reads them from
+settings, so the registry is the single source after migration. The helpers never write tokens into
+the Nix store or process arguments; SSH delivery uses stdin. The `openchamber-legacy-cleanup`
+oneshot and timer remove the retired Tug/Fleet runtime extension through the local OpenChamber API
+and delete only its derived legacy state (`~/.config/tug`, `~/.local/state/tug`, `~/.cache/tug`,
+`~/.cache/openchamber-fleet`).
+
+Mobile clients pair with `openchamber-server-pair` on the hub instead of the desktop helper.
+`server.publish.enable = true` puts the hub on `openchamber.vyrx.de` through the ingress and
+Authentik forward-auth. The publication terminates on the ingress alone (`ingressOnly`) because the
+outpost answers only there, admits `infra-admins`, and exempts no path from forward-auth: the
+browser interface reaches its own API and WebSockets on the same origin. The UI password and client
+tokens remain active for direct WireGuard clients and enrollment; `server.publish.enable` exports
+the ingress host's WireGuard addresses as `OPENCHAMBER_PROXY_AUTH_PEERS`, and the proxy-auth patch
+turns an `X-Authentik-Username` header from exactly one of those raw TCP peers into a normal UI
+session. The live transports flush as they arrive and keep WebSocket reads open for an hour in both
+directions.
 
 The headless role runs `openchamber serve --foreground --port 7338 --lan` as the primary user
-through the `openchamber-server` systemd unit: without `--foreground` the command daemonises and
-exits, so the unit would report a successful stop instead of a running server. It restarts always,
-which turns an unexpected exit into a visible restart loop rather than a silent stop, and generates
-a mode-0600 UI password once at `${XDG_STATE_HOME}/openchamber/server-ui-password`, or reads
-`server.uiPasswordSecret`; a SOPS secret reaches the process through `LoadCredential`, never argv.
-`server.apiOnly = true` (the default) serves the API alone; the published instance on `hom-srv-01`
-sets it false so the browser interface assets are served too. The endpoint contract admits the
-desktop peers and the phone over WireGuard. `openchamber-server-pair` on a server prints a
-one-time QR/link for a desktop or phone; the client imports it in Settings → Remote Instances. The
-desktop helper `openchamber-mobile-pair` does the same for a phone connecting to a desktop. Pairing
-links are single-use secrets and are never written into the Nix store.
-
-`server.publish.enable = true` puts the server's endpoint on `openchamber.vyrx.de` through the
-ingress and Authentik forward-auth. The publication terminates on the ingress alone
-(`ingressOnly`) because the outpost answers only there, admits `infra-admins`, and exempts no path
-from forward-auth: the browser interface reaches its own API and WebSockets on the same origin.
-The UI password and client tokens remain active for direct WireGuard clients and enrollment;
-`server.publish.enable` exports the ingress host's WireGuard addresses as
-`OPENCHAMBER_PROXY_AUTH_PEERS`, and the proxy-auth patch turns an `X-Authentik-Username` header
-from exactly one of those raw TCP peers into a normal UI session. The live transports flush as
-they arrive and keep WebSocket reads open for an hour in both directions.
-
-Native device tokens connect desktops directly over WireGuard. `tug-pair --issue`
-runs on the target over the existing operator SSH identity and creates one `desktop` client token
-through the target's local admin API (`POST /api/client-auth/clients`); the source stores that token
-in `desktopHosts`. Only initial enrollment uses SSH. Before issuing, the target ensures its own
-`desktop-local` token: if it is missing or rejected, it logs in over loopback with the stored UI
-password and creates a permanent `desktop-local` client, so enrollment does not depend on a manual
-UI login. UI passwords and local desktop tokens stay on the target. Subsequent connections need
-neither SSH nor a relay. A user timer retries enrollment one minute after login and five minutes
-after each completed attempt; its oneshot process starts no server and exits after checking the
-peers. An offline peer keeps its saved entry. A revoked token is reported and is not automatically
-replaced. Remove the managed local entry to request enrollment again, or pair it in the app. The
-operator SSH identity must be available for enrollment, for example through an unlocked SSH agent.
-The Nix-managed IDs use the `nixfiles:` prefix; personal connections remain untouched.
-`defaultHost` selects a peer or `null` (Local) at desktop startup; an offline peer falls back to
-Local.
-
-The switch removes managed SSH entries, discards their old tunnel tokens once and registers native
-host addresses from the inventory. Native tokens are retained on later switches. Both settings writers
-take an exclusive `flock` on `.settings.lock` and atomically replace only a changed document; a peer
-that disappears from the declaration is queued for best-effort revocation on the next enrollment
-pass. Electron serialises its own writes only inside its process and upstream exposes no external
-settings API, so avoid simultaneous device edits during activation or enrollment. Restart the desktop
-after migration to release its old SSH sessions.
+through the `openchamber-server` systemd unit (plus `--api-only` unless `server.apiOnly = false`):
+without `--foreground` the command daemonises and exits, so the unit would report a successful stop
+instead of a running server. It restarts always, which turns an unexpected exit into a visible
+restart loop rather than a silent stop, and generates a mode-0600 UI password once at
+`${XDG_STATE_HOME}/openchamber/server-ui-password`, or reads `server.uiPasswordSecret`; a SOPS
+secret reaches the process through `LoadCredential`, never argv. The hub sets `apiOnly = false` so
+the browser interface assets are served too; machine endpoints keep the API-only default. The
+endpoint contract admits the other enabled OpenChamber hosts and the phone over WireGuard.
 
 Go subscriptions are independent of device enrollment. They are listed in
 `inventory/opencode-subscriptions.nix`; the personal-computer role selects the
-list through `subscriptions`, and the two headless server hosts select it in their own configuration.
-The `openchamber-accounts` oneshot runs as the primary user at boot and when its declaration or SOPS
+list through `subscriptions` (so the workstation and notebook machines have the same accounts as
+the hub's desktop role), and the headless server hosts select it in their own configuration. The
+`openchamber-accounts` oneshot runs as the primary user at boot and when its declaration or SOPS
 keys change. It reconciles OpenCode's own credential store with the supported `auth list`,
 `import`, `switch` and `logout` commands. Every command uses `--standalone`: its private helper
 ends with the command and does not create a background service. Key values reach `auth import`
@@ -311,85 +334,18 @@ keys depends on the provider catalog the device knows, so the reconciliation fol
 store instead of naming one. Switching changes the account used by that integration. A separate
 fallback model is an interactive preference; the feature does not configure one. OpenChamber
 runtimes on different devices consume the same subscription limits and maintain independent
-cooldowns.
+cooldowns. OpenChamber v2.11.1 already includes OpenCode's `provider.go-limit` and the ChatGPT
+workspace limit types in both failover boundaries, so no failover patch is built.
 
-The pinned OpenChamber v2.8.0 does not include OpenCode's `provider.go-limit` in either failover
-boundary by itself. `features/dev/openchamber/patch-limit-failover.py` adds it to the server
-classifier and to the generated OpenCode plugin in one build phase, and fails when either upstream
-block changes shape. `checks/openchamber-failover.nix` exercises both patch boundaries and rejects a
-drifted shape. Without this patch the seeded `opencode-go` switch never fires for an OpenCode Go
-quota exhaustion.
-
-The same build applies `features/dev/openchamber/patch-proxy-auth.py`, which teaches OpenChamber's
-UI auth a forward-auth login from the configured ingress peers. It checks the raw TCP peer address,
+The build applies `features/dev/openchamber/patch-proxy-auth.py`, which teaches OpenChamber's UI
+auth a forward-auth login from the configured ingress peers. It checks the raw TCP peer address,
 never `req.ip` or a forwarded header, requires a non-empty `X-Authentik-Username` (the ingress
 strips client-supplied `X-Authentik-*` headers before forward-auth copies the trusted ones), and
 mints a normal session cookie with the same JWT so session-only routes, notifications and
-WebSocket upgrades all keep working. Without `OPENCHAMBER_PROXY_AUTH_PEERS` the patch is inert, so
-desktop runtimes and direct WireGuard clients go through the unchanged password and bearer-token
-paths. `checks/openchamber-proxy-auth.nix` guards the patch's shape and rejects trusting
-forwarded addresses.
-
-Every immediate directory in `features/dev/openchamber/plugins/` is merged into the app's own
-built-in registry; an ID or directory collision with an upstream built-in fails the build instead of
-replacing it. Its manifest and runtime assets are validated by OpenChamber's own package inspector
-during the build. The manifest requires `openchamber.apiVersion: 1`, a non-empty semver `version`,
-and `openchamber.id = openchamber-builtin-<directory>`; the older `panel.id` is accepted when
-`openchamber.id` is absent, and both must agree when present. `contributes.panel` is optional:
-service-only, background-only, page-only and `opencodePlugin`-only extensions are valid. Panel
-entries must point at self-contained HTML with built scripts; service entries must be built JS.
-App-shipped extensions trust the permissions declared in the repository and can be disabled in the
-UI. Runtime extensions remain supported through Settings → Extensions and `/new-extension`; the
-feature does not replace the writable extension catalog. See
-[`plugins/README.md`](../features/dev/openchamber/plugins/README.md) for the package contract and how
-to promote a runtime extension into the configuration.
-
-`fleet-session-journal` is the panel-less fixture: it ships only a local service and a
-`sessionEvents` subscription with content, appends each event to its private data directory, and is
-disabled without deleting data. Built-in services run as the primary user with normal process access;
-treat their code and data as trusted configuration. `fleet-opencode-tools` is the
-`contributes.opencodePlugin` fixture: it adds the `fleet_runtime` tool through the managed OpenCode
-config while the extension is enabled, and removes it when the extension is disabled.
-
-Tug is a normal OpenChamber runtime extension, not a built-in. The `tug` input
-provides its portable `extensions/openchamber` package unchanged (ID `tug`); the
-OpenChamber core is built without it. After the runtime is up, a server system service installs and
-approves it through OpenChamber's official `/api/guests` install and capabilities routes; a desktop
-user service does the same with the local app's client token. That desktop unit treats an app that is
-not running yet as a deferred retry, so a headless switch does not fail Home Manager activation; its
-timer installs the extension when the app starts. The installer approves exactly the capabilities the
-package requests, so a version that widens its scope shows as needs-approval until the system
-deploys the new package. Because the extension is not part of the app build, a Tug
-version bump changes only the small extension path and does not rebuild the OpenChamber core.
-Every OpenChamber host also installs the `tug` CLI and `tug-agent`; `TUG_AGENT_PATH` names the
-stable system profile binary and `TUG_SSH_PATH` names the packaged OpenSSH client. The controller and
-the agent pin protocol 1.4 exactly: a Tug version bump moves both through this input in one deploy,
-and a mixed pair is refused before a workspace opens, with no fallback.
-Hosts are machine-level in `$XDG_CONFIG_HOME/tug/hosts.json`; a project states what it
-needs in `workspaces/<project-id>.json`. `requires` names tags every host must carry, and the
-optional `hosts` array is an allowlist for exceptions; without it the project uses every host in the
-registry, so it never duplicates the machine list. A project file is required: without one the
-controller reports `CONFIG_MISSING`; `tug init` or the `tug_init` tool creates it. Excludes are
-explicit; there is no implicit `.git`, `.direnv/` or `result*` baseline and no synthesized
-workspace. A host's optional
-`allow` list limits it to `workspace`, `scratch`, `transfer` or `attach` operations; tags remain
-suitability, not authorization. `maxReplicas` (default 4, hard cap 16) bounds the replica pool per
-host and workspace, `replicaIdleHours` (default 168) evicts idle derived replicas, and
-`attachments` names the remote trees the host exposes. An explicit `allow` list must include
-`attach` to bind an attached project; `tug attach add` adds it. The panel edits both local
-documents and shows which hosts are eligible; nothing is written into the repository. A legacy
-`fleet.json` or `tug.json` is never read: while no split project file exists, loading reports
-`config-legacy` with an actionable `tug init` hint, and `tug init` writes the split project beside
-it without importing its settings. `tug init --subtree <path>` roots a project at a repository
-subpath and gives it its own project file, which every worktree of that repository shares.
-A chat without a project uses OpenChamber's internal chat-data directory: Tug loads the project
-from `defaults.json` (`tug default /home/philipp/dev/nixfiles`), so the tools work there too.
-Without a default it shows “No project selected”; a real unconfigured project still reports
-`CONFIG_MISSING` rather than borrowing the default. `tug_hosts` lists the global host registry
-even without a project. `tug doctor` reports each state root's filesystem type, writability and free
-space, warns on a network filesystem where `flock` and `(dev,ino)` identity are unreliable, and
-exits 8 on a warning; `tug_hosts` and `tug hosts --probe` show reachability, agent facts and that
-space.
+WebSocket upgrades all keep working, including account-aware session validation. Without
+`OPENCHAMBER_PROXY_AUTH_PEERS` the patch is inert, so desktop runtimes and direct WireGuard clients
+go through the unchanged password and bearer-token paths. `checks/openchamber-proxy-auth.nix`
+guards the patch's shape and rejects trusting forwarded addresses.
 
 Personal OpenCode directives live in `user/philipp/opencode/directives/*.md`. Home Manager combines
 them in lexical order into one generated Markdown bundle and registers that bundle through
@@ -398,69 +354,16 @@ system prompt and the discovered `AGENTS.md` files; they do not replace either. 
 `~/.config/opencode/opencode.json` is Nix-owned; further OpenCode settings belong in that module,
 not in a UI rewrite of the file. The global `~/.config/opencode/AGENTS.md` remains the user-owned
 file edited by OpenChamber's Settings → Behavior page, while the repository `AGENTS.md` stays
-project-owned.
-
-The agent tools are `tug_run`, `tug_status`, `tug_sync`, `tug_fetch`, `tug_upload`,
-`tug_download`, `tug_read`, `tug_write`, `tug_edit`, `tug_hosts`, `tug_init`, `tug_jobs`,
-`tug_job_status`, `tug_job_cancel`, `tug_recover` and `tug_gc`. `tug_run` is the normal path: it
-synchronizes when the local tree changed, then executes, with `sync: auto` as the default and
-`sync: never|plan|apply` available to the agent per call. There is no user-facing sync switch.
-Hosts can carry tags, and `tug_run` accepts `host: auto` with requirements: candidate probes run in
-parallel and an unreachable host is skipped with the reason, then the choice prefers a host with a
-warm replica at the desired manifest, the most free replica-root space, and finally registry
-order. A projectless chat uses an explicit `target: "scratch"` for remote-only work; scratch is a
-private per-session remote directory without a source, manifest or generation. `tug_upload` and
-`tug_download` move one regular file at a time with streaming, SHA-256 verification, atomic
-publish and no overwrite by default. Uploads go only into scratch; downloads read scratch or an
-existing replica. The remote text tools follow the same boundary: `tug_write` and `tug_edit`
-write into scratch, and in an attached project `tug_write` with `target: "workspace"` writes the
-attachment instead, creating parents and refusing an existing path unless `overwrite` is set.
-`tug_edit` stays scratch-only and refuses a changed file through `expectedDigest`; `tug_read`
-pages UTF-8 text with a digest while it can also read an existing replica. Status,
-fetch and sync plan are read-only and never create a replica. A sync plan
-returns a `planToken`; `tug_sync --apply` refuses a different plan with `PLAN_STALE`.
-`tug_run` with `background: true` returns a job id and resumes the
-same session via OpenCode's official synthetic-message API when the job finishes; `tug_jobs` lists
-the session's jobs and `tug_job_status` returns their tails. `tug_run` evaluates the combined
-sync-and-run descriptor under `tug.run` and the exact command under OpenCode's `shell` permission.
-Fetch evaluates `edit` and `external_directory`, and
-sync apply/recovery use dedicated Tug actions. Background jobs run in a detached supervisor
-launched by the extension service; it owns the SSH connection and writes records under
-`~/.local/state/tug`, so an OpenCode runtime restart or plugin reload leaves the job
-running. An OpenChamber service stop or machine reboot interrupts it; the remote agent kills the
-process group when the SSH session closes. Without the service (plugin-only install) or with
-`TUG_SUPERVISOR=off`, jobs fall back to the runtime-bound path and report `supervised: false`.
-The supervisor has no listener and no new credential; its state directory is `0700` and its files
-are `0600`. A service upgrade replaces an idle supervisor of another version; while a job is active
-the old supervisor keeps running and the handover is deferred until it is idle.
-
-An attached project is a third root kind beside managed and scratch: a user-owned remote tree read
-and written file by file, never mounted, copied or synced. It is registered with
-`tug attach add <host> <name> <root>` (human-only; `accept` re-consents a replaced identity),
-listed with `tug attach list`, removed with `tug attach remove`, and bound to an empty local
-project directory with `tug init --attach <host>:<attachment>`. The project file carries
-`source.kind: "attached"` and refuses `excludes`, `roots` and `scope`. In an attached project the
-native tools keep their names and route project paths to the attachment, while paths outside the
-project and the metadata files `.opencode/**`, `opencode.json`, `opencode.jsonc`, `AGENTS.md` and
-`CLAUDE.md` stay local; `shell` routes by `workdir`; search argv comes from the human-edited
-project config. `patch` is local-only: a patch that touches the attachment is refused with
-`ROUTE_UNSUPPORTED`, and one that mixes local and attached paths with `ROUTE_PATCH_MIXED`, so use
-`edit` or `write` there. `tug_sync` and `tug_recover` are refused, while `tug_run`, `tug_read`,
-`tug_write`, `tug_download` and `tug_fetch` with `target: "workspace"` address the attachment, and
-`tug status` reports its state. There is no LSP, watcher, snapshot undo or local file explorer; a
-broken config fails closed for attached projects.
-An attachment may register named secondary roots with `tug attach add-root <host> <name>
-<root-name> <root>`; each is its own registration with its own identity and `attachment@root`
-permission key, accepted and removed per root with `accept-root` and `remove-root`. A symlink that
-leaves one registered root and lands in another root of the same attachment resolves there
-explicitly. `tug attach remove` takes the exclusive attachment lock and never touches the root.
+project-owned. `01-compute.md` describes machine placement for heavy work: sessions on a machine
+run their builds there, and sessions on the hub delegate to a machine session instead of building
+on the control-plane host.
 
 OpenChamber's optional shared `opencode serve --service` mode is not enabled. The pinned Nix CLI
-registers its service under the channel-specific file while the v2.8.0 desktop client looks for the
+registers its service under the channel-specific file while the desktop client looks for the
 generic one; enabling the toggle without aligning that would start a second unreachable daemon.
 
 The upstream Nix build uses import-from-derivation for its Bun dependency catalog. Evaluation can
 therefore build the converter. Keep the upstream nixpkgs/Bun pin with the OpenChamber input: its
 OpenCode build requires the matching Bun runtime. The feature's server role is evaluated and built
 with the same pin. Updates go through the repository gate and a server and desktop build before
-activation; the failover patch guard must pass first.
+activation; the proxy-auth patch guard must pass first.

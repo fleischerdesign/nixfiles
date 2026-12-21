@@ -414,22 +414,6 @@
     },
     "nixpkgs_4": {
       "locked": {
-        "lastModified": 1795234589,
-        "narHash": "sha256-f/VVvxf5RsQgWVhUtefoca5ktVg0DA2bnkMOcmSnozo=",
-        "owner": "NixOS",
-        "repo": "nixpkgs",
-        "rev": "2786a2a72088ecf32aea5b3ec52099e6a7cff78f",
-        "type": "github"
-      },
-      "original": {
-        "owner": "NixOS",
-        "ref": "nixos-unstable",
-        "repo": "nixpkgs",
-        "type": "github"
-      }
-    },
-    "nixpkgs_5": {
-      "locked": {
         "lastModified": 1782847189,
         "narHash": "sha256-twXPFqFsrrY5r28Zh7Homgcp2gUMBgQ6WDS98Q/3xFI=",
         "owner": "NixOS",
@@ -494,16 +478,16 @@
         "opencode": "opencode"
       },
       "locked": {
-        "lastModified": 1795306753,
-        "narHash": "sha256-KLs6OJ623ze8tCwkNkCZPla9Tn0zHp6k1KVDHkfEgJM=",
+        "lastModified": 1797807473,
+        "narHash": "sha256-D25drnLRDWtCqGziOQeWqwLWxR85Tz8fbVseFJQc4JE=",
         "owner": "openchamber",
         "repo": "openchamber",
-        "rev": "30c70496a5ca0105e04e60a783964576973edc8f",
+        "rev": "bb5c782e42f42449daf458f0217c661e4083684f",
         "type": "github"
       },
       "original": {
         "owner": "openchamber",
-        "ref": "v2.8.0",
+        "ref": "v2.11.1",
         "repo": "openchamber",
         "type": "github"
       }
@@ -513,16 +497,16 @@
         "nixpkgs": "nixpkgs_3"
       },
       "locked": {
-        "lastModified": 1794961686,
-        "narHash": "sha256-yEdLD000KJPNkuowiy4g+sHV+7dm3xazKTEf15ZIYKs=",
+        "lastModified": 1797748585,
+        "narHash": "sha256-auOGbFQFl1APLnj6zF1GBdrsuwi7ee1/k46HgS/+O/4=",
         "owner": "anomalyco",
         "repo": "opencode",
-        "rev": "c0ad18b402eb2827fc1ee71c171b1177b3fc02d1",
+        "rev": "bd15a6c20e7fc1af357e209f5627f184e644c40c",
         "type": "github"
       },
       "original": {
         "owner": "anomalyco",
-        "ref": "v2.3.2",
+        "ref": "v2.6.6",
         "repo": "opencode",
         "type": "github"
       }
@@ -563,7 +547,6 @@
         "portfolio": "portfolio",
         "sops-nix": "sops-nix",
         "spicetify-nix": "spicetify-nix",
-        "tug": "tug",
         "vyrx-landing": "vyrx-landing",
         "yapfast": "yapfast"
       }
@@ -750,25 +733,6 @@
         "type": "github"
       }
     },
-    "tug": {
-      "inputs": {
-        "nixpkgs": "nixpkgs_4"
-      },
-      "locked": {
-        "lastModified": 1797108947,
-        "narHash": "sha256-5IqsLbelnmTmbXn0RnxIc9x/H7SkB+60QoyF4iMOrJQ=",
-        "owner": "fleischerdesign",
-        "repo": "tug",
-        "rev": "643822622d65bec67152f4a460bff10c5a62a025",
-        "type": "github"
-      },
-      "original": {
-        "owner": "fleischerdesign",
-        "ref": "v0.21.1",
-        "repo": "tug",
-        "type": "github"
-      }
-    },
     "vyrx-landing": {
       "inputs": {
         "flake-utils": "flake-utils_2",
@@ -825,7 +789,7 @@
     },
     "yapfast": {
       "inputs": {
-        "nixpkgs": "nixpkgs_5",
+        "nixpkgs": "nixpkgs_4",
         "rust-overlay": "rust-overlay"
       },
       "locked": {

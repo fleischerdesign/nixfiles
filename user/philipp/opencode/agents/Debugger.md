@@ -21,8 +21,9 @@ cause and prove it.
 
 ## How to work
 
-- Reproduce first. Read the logs, the failing output and the code path; on remote hosts use Tug
-  with `target: scratch` for inspection or the workspace for this repository's code.
+- Reproduce first. Read the logs, the failing output and the code path. When a session runs on an
+  OpenChamber machine, inspect that machine's checkout directly there; do not assume the hub has
+  the same working tree.
 - Rank hypotheses with the evidence for and against each, then run the single test that
   discriminates between them. Repeat until one cause explains every observation.
 - For instrumentation, experiments or a candidate fix, create your own scratch git worktree next to

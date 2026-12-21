@@ -18,12 +18,6 @@
 
   networking.hostName = "cld-ops-01";
 
-  # Tug may execute commands on this host, but only the remote agent is installed here; the
-  # OpenChamber server itself stays on hom-srv-01.
-  environment.systemPackages = [
-    inputs.tug.packages.${pkgs.stdenv.hostPlatform.system}.tug-agent
-  ];
-
   # D11: the primary user is assigned, not discovered - alphabetical order must never
   # decide who owns a home directory.
   my.user.primary = "philipp";

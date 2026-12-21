@@ -41,6 +41,9 @@ class ProxyAuthPatch(unittest.TestCase):
         # requireAuth, requireSessionAuth, session status, auth context and the WebSocket
         # token resolution all reach the same proxy login helper.
         self.assertGreaterEqual(text.count("proxySessionToken"), 6)
+        self.assertIn("createSessionToken", text)
+        self.assertIn("isSessionValid(existing, req)", text)
+        self.assertIn("accountLogin = null", text)
 
     def test_second_run_is_a_no_op(self):
         root, destination = self.apply()

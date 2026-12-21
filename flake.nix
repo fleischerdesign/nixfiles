@@ -54,16 +54,12 @@
       inputs.nixpkgs.follows = "nixpkgs-unstable";
     };
 
-    tug = {
-      url = "github:fleischerdesign/tug/v0.21.1";
-    };
-
     nod = {
       url = "github:fleischerdesign/nod/develop";
       inputs.nixpkgs-unstable.follows = "nixpkgs-unstable";
     };
 
-    openchamber.url = "github:openchamber/openchamber/v2.8.0";
+    openchamber.url = "github:openchamber/openchamber/v2.11.1";
 
     yapfast = {
       url = "github:yapfast/yapfast/v0.3.0";

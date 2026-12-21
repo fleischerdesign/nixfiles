@@ -15,25 +15,24 @@ let
       inherit path;
       name = baseNameOf path;
     };
-  serverHosts =
-    if
-      cfg.serverOnlyClients && cfg.defaultHost != null && builtins.hasAttr cfg.defaultHost cfg.serverPeers
-    then
-      { ${cfg.defaultHost} = cfg.serverPeers.${cfg.defaultHost}; }
-    else
-      cfg.serverPeers;
-  plan = pkgs.writeText "tug.json" (
+  hostPlan = pkgs.writeText "openchamber-hosts.json" (
     builtins.toJSON {
       host = osConfig.networking.hostName;
-      peers = if cfg.serverOnlyClients then { } else cfg.peers;
-      serverPeers = serverHosts;
+      serverPeers = lib.mapAttrs (name: peer: {
+        id = "nixfiles-server:${name}";
+        label = name;
+        url = "http://${peer.address}:${toString peer.port}";
+        apiUrl = "http://${peer.address}:${toString peer.port}";
+        address = peer.address;
+        port = peer.port;
+      }) cfg.serverPeers;
     }
   );
-  pair = pkgs.writeShellApplication {
-    name = "tug-pair";
-    runtimeInputs = [ pkgs.openssh ];
+  hostEnroll = pkgs.writeShellApplication {
+    name = "openchamber-host-enroll";
+    runtimeInputs = [ pkgs.python3 ];
     text = ''
-      exec ${pkgs.python3}/bin/python ${file ./pair.py} ${plan} "$@"
+      exec ${pkgs.python3}/bin/python ${file ./hosts.py} ${hostPlan} "$@"
     '';
   };
   mobilePair = pkgs.writeShellApplication {
@@ -48,30 +47,10 @@ let
   desired = pkgs.writeText "openchamber-settings.json" (
     builtins.toJSON {
       desktopSshInstances = [ ];
-      desktopHosts =
-        lib.optionals (!cfg.serverOnlyClients) (
-          lib.mapAttrsToList (name: peer: {
-            id = "nixfiles:${name}";
-            label = name;
-            url = "http://${peer.address}:${toString peer.port}";
-            apiUrl = "http://${peer.address}:${toString peer.port}";
-          }) cfg.peers
-        )
-        ++ lib.mapAttrsToList (name: peer: {
-          id = "nixfiles-server:${name}";
-          label = name;
-          url = "http://${peer.address}:${toString peer.port}";
-          apiUrl = "http://${peer.address}:${toString peer.port}";
-        }) serverHosts;
       desktopLocalPort = cfg.port;
       desktopLanAccessEnabled = true;
       desktopDefaultHostId =
-        if cfg.defaultHost == null then
-          "local"
-        else if builtins.hasAttr cfg.defaultHost cfg.serverPeers then
-          "nixfiles-server:${cfg.defaultHost}"
-        else
-          "nixfiles:${cfg.defaultHost}";
+        if cfg.defaultHost == null then "local" else "nixfiles-server:${cfg.defaultHost}";
       desktopUiPasswordPath =
         if cfg.uiPasswordSecret == null then null else osConfig.sops.secrets.${cfg.uiPasswordSecret}.path;
     }
@@ -110,7 +89,7 @@ in
       cfg.packages.desktop
       cfg.packages.server
       cfg.packages.opencode
-      pair
+      hostEnroll
     ]
     ++ lib.optionals (address != null) [ mobilePair ];
 
@@ -120,22 +99,20 @@ in
     home.sessionVariables = {
       ELECTRON_OZONE_PLATFORM_HINT = "auto";
       CHROME_DEVEL_SANDBOX = "${cfg.packages.desktop}/share/openchamber/chrome-sandbox";
-      TUG_AGENT_PATH = "/run/current-system/sw/bin/tug-agent";
-      TUG_SSH_PATH = "${pkgs.openssh}/bin/ssh";
     };
 
     systemd.user.services.openchamber-enrollment = {
-      Unit.Description = "Enroll declared OpenChamber desktop peers";
+      Unit.Description = "Reconcile OpenChamber hub connections";
       Service = {
         Type = "oneshot";
-        ExecStart = "${pair}/bin/tug-pair";
+        ExecStart = "${hostEnroll}/bin/openchamber-host-enroll --reconcile";
         Environment = "XDG_CONFIG_HOME=${config.xdg.configHome}";
         TimeoutStartSec = 120;
         UMask = "0077";
       };
     };
     systemd.user.timers.openchamber-enrollment = {
-      Unit.Description = "Retry initial OpenChamber enrollment when peers become available";
+      Unit.Description = "Retry OpenChamber hub enrollment when the hub becomes available";
       Timer = {
         OnStartupSec = "1m";
         OnUnitInactiveSec = "5m";
@@ -143,32 +120,15 @@ in
       Install.WantedBy = [ "timers.target" ];
     };
 
-    systemd.user.services.tug-extension = lib.mkIf (cfg.role != "server") {
-      Unit = {
-        Description = "Install the Tug OpenChamber runtime extension";
-        After = [ "graphical-session.target" ];
-      };
-      Service = {
-        Type = "oneshot";
-        TimeoutStartSec = 60;
-        ExecStart = "${cfg.packages.tugInstaller}/bin/tug-extension-install --mode desktop --settings-file ${lib.escapeShellArg "${config.xdg.configHome}/openchamber/settings.json"} --extension ${lib.escapeShellArg "${cfg.packages.tugExtension}"} --timeout 30";
-      };
-      Install.WantedBy = [ "graphical-session.target" ];
-    };
-    systemd.user.timers.tug-extension = lib.mkIf (cfg.role != "server") {
-      Unit.Description = "Retry the Tug runtime extension install when OpenChamber starts";
-      Timer = {
-        OnStartupSec = "1m";
-        OnUnitInactiveSec = "5m";
-      };
-      Install.WantedBy = [ "timers.target" ];
-    };
     home.activation.openchamberPort = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
       run ${portCheck}
     '';
     home.activation.openchamber = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
       run ${pkgs.python3}/bin/python ${file ./reconcile.py} \
         ${lib.escapeShellArg "${config.xdg.configHome}/openchamber/settings.json"} ${desired}
+    '';
+    home.activation.openchamberHosts = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+      run env XDG_CONFIG_HOME=${lib.escapeShellArg config.xdg.configHome} ${hostEnroll}/bin/openchamber-host-enroll --reconcile
     '';
     home.activation.openchamberAutostart = lib.hm.dag.entryAfter [ "writeBoundary" ] (
       if cfg.autostart then

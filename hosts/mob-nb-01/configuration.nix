@@ -1,11 +1,10 @@
-{ inputs, ... }:
+{ ... }:
 {
   imports = [
     # ./disk-config.nix  # Inactive: Enable when bootstrapping/reinstalling with Disko
     ./hardware-configuration.nix
     ./hardware-specific.nix
     ../../roles/notebook.nix
-    inputs.tug.nixosModules.tug-connector
   ];
 
   networking.hostName = "mob-nb-01";
@@ -20,8 +19,8 @@
 
   my.features.dev.openchamber = {
     enable = true;
+    role = "both";
     defaultHost = "hom-srv-01";
-    serverOnlyClients = true;
   };
   my.features.dev.containers.enable = true;
   my.features.dev.android.enable = true;
@@ -30,23 +29,6 @@
   my.features.services.attic.client = {
     enable = true;
     autoPush = true;
-  };
-
-  # iroh transport for the fleet controller on hom-srv-01. Sessions run as
-  # philipp so they see the same home, replicas and toolchain as SSH. The
-  # allowlist pins the controller endpoint; there is no trust on first use.
-  services.tug-connector = {
-    enable = true;
-    user = "philipp";
-    group = "users";
-    createUser = false;
-    allowlist = [
-      "5ce75b55e9fafeec4d0180f2d8e4259a679fa643df3c9130e39bcff61ee6b487 hom-srv-01"
-    ];
-    agentEnv = {
-      HOME = "/home/philipp";
-      PATH = "/run/current-system/sw/bin:/run/wrappers/bin";
-    };
   };
 
   system.stateVersion = "24.05";

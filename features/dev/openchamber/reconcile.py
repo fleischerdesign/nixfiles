@@ -1,26 +1,100 @@
-"""Merge fleet-owned remote instances without replacing interactive settings or credentials."""
+"""Reconcile nixfiles-owned desktop settings without replacing interactive state."""
 
 from contextlib import contextmanager
-import fcntl
 import json
 import os
 from pathlib import Path
 import secrets
+import socket
 import sys
 import tempfile
+import time
+import uuid
+
+
+MANAGED_PREFIXES = ("nixfiles:", "nixfiles-server:")
+LOCK_STALE_SECONDS = 300
+
+
+def is_managed(identifier):
+    return isinstance(identifier, str) and identifier.startswith(MANAGED_PREFIXES)
+
+
+def lock_owner():
+    return {
+        "pid": os.getpid(),
+        "host": socket.gethostname(),
+        "at": int(time.time() * 1000),
+        "nonce": str(uuid.uuid4()),
+    }
+
+
+def owner_abandoned(owner, status):
+    if isinstance(owner, dict) and owner.get("released") is True:
+        return True
+    if (
+        isinstance(owner, dict)
+        and isinstance(owner.get("pid"), int)
+        and owner.get("pid") > 0
+        and owner.get("host") == socket.gethostname()
+    ):
+        try:
+            os.kill(owner["pid"], 0)
+            return False
+        except ProcessLookupError:
+            return True
+        except PermissionError:
+            return False
+    try:
+        return time.time() - status.st_mtime > LOCK_STALE_SECONDS
+    except OSError:
+        return True
 
 
 @contextmanager
 def settings_lock(path):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    lock_path = path.parent/'.settings.lock'
-    with open(lock_path, 'a') as handle:
-        os.chmod(lock_path, 0o600)
-        fcntl.flock(handle, fcntl.LOCK_EX)
+    """Take the same exclusive settings.json.lock OpenChamber's settings writer uses."""
+    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    lock = path.parent / (path.name + ".lock")
+    deadline = time.monotonic() + 10.0
+    while True:
         try:
-            yield
-        finally:
-            fcntl.flock(handle, fcntl.LOCK_UN)
+            descriptor = os.open(lock, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        except FileExistsError:
+            try:
+                owner = json.loads(lock.read_text())
+            except (OSError, ValueError):
+                owner = None
+            try:
+                status = lock.stat()
+            except FileNotFoundError:
+                continue
+            if owner_abandoned(owner, status):
+                try:
+                    lock.unlink()
+                except FileNotFoundError:
+                    pass
+                continue
+            if time.monotonic() >= deadline:
+                raise RuntimeError("OpenChamber settings lock is busy")
+            time.sleep(0.025)
+            continue
+        try:
+            owned = os.fstat(descriptor)
+            with os.fdopen(descriptor, "w") as handle:
+                handle.write(json.dumps(lock_owner()) + "\n")
+        except Exception:
+            lock.unlink(missing_ok=True)
+            raise
+        break
+    try:
+        yield
+    finally:
+        try:
+            if lock.stat().st_ino == owned.st_ino:
+                lock.unlink()
+        except FileNotFoundError:
+            pass
 
 
 def read_settings(path):
@@ -36,6 +110,8 @@ def write_settings(path, value):
         with os.fdopen(descriptor, "w") as handle:
             json.dump(value, handle, indent=2)
             handle.write("\n")
+            handle.flush()
+            os.fsync(handle.fileno())
         os.replace(temporary, path)
         os.chmod(path, 0o600)
     finally:
@@ -50,51 +126,23 @@ def reconcile(path, desired):
             raise ValueError("OpenChamber settings must be a JSON object")
         original = json.dumps(current, sort_keys=True)
         for key in ("desktopSshInstances", "desktopHosts"):
-            if not isinstance(current.get(key, []), list):
+            if key not in current:
+                continue
+            if not isinstance(current[key], list):
                 raise ValueError(f"OpenChamber {key} must be a list")
-        desired_host_ids = {item["id"] for item in desired["desktopHosts"]}
-        removed_hosts = [
-            item for item in current.get("desktopHosts", [])
-            if item.get("id", "").startswith("nixfiles:") and item["id"] not in desired_host_ids
-        ]
-        retired_ssh = {item["id"] for item in current.get("desktopSshInstances", [])
-                       if item.get("id", "").startswith("nixfiles:")} if not desired["desktopSshInstances"] else set()
-        for key in ("desktopSshInstances", "desktopHosts"):
-            existing = current.get(key, [])
-            if not isinstance(existing, list):
-                raise ValueError(f"OpenChamber {key} must be a list")
-            runtime = [item for item in existing if not item.get("id", "").startswith("nixfiles:")]
-            by_id = {item["id"]: item for item in existing}
-            # Preserve runtime tokens and auth fields; declared addresses replace old tunnels.
-            managed = []
-            for item in desired[key]:
-                previous = by_id.get(item["id"], {})
-                merged = previous | item
-                if key == "desktopHosts" and item["id"] in retired_ssh:
-                    merged.pop("clientToken", None)
-                managed.append(merged)
-            current[key] = runtime + managed
-        if removed_hosts:
-            pending = {
-                item["id"]: item
-                for item in current.get("nixfilesPendingRevocations", [])
-                if isinstance(item, dict) and item.get("id")
-            }
-            for item in removed_hosts:
-                if item.get("clientToken") and (item.get("apiUrl") or item.get("url")):
-                    pending[item["id"]] = {
-                        "id": item["id"],
-                        "label": item.get("label", item["id"]),
-                        "url": item.get("url"),
-                        "apiUrl": item.get("apiUrl"),
-                        "clientToken": item["clientToken"],
-                    }
-            if pending:
-                current["nixfilesPendingRevocations"] = list(pending.values())
+            # OpenChamber 2.10 moved window hosts into the machines registry. Nixfiles-owned
+            # legacy entries are removed here; interactive entries are left for OpenChamber's
+            # one-time import, which marks them imported and never re-reads settings.
+            current[key] = [
+                item
+                for item in current[key]
+                if not (isinstance(item, dict) and is_managed(item.get("id")))
+            ]
+        current.pop("nixfilesPendingRevocations", None)
         default = current.get("desktopDefaultHostId", "")
         if "desktopDefaultHostId" in desired:
             current["desktopDefaultHostId"] = desired["desktopDefaultHostId"]
-        elif default.startswith("nixfiles:") and default not in {item["id"] for item in desired["desktopHosts"]}:
+        elif is_managed(default):
             current["desktopDefaultHostId"] = "local"
         for key in ("desktopLocalPort", "desktopLanAccessEnabled"):
             if key in desired:

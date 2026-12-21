@@ -24,8 +24,8 @@
   # Features
   my.features.dev.openchamber = {
     enable = true;
+    role = "both";
     defaultHost = "hom-srv-01";
-    serverOnlyClients = true;
   };
   my.features.dev.containers.enable = true;
   my.features.dev.android.enable = true;
