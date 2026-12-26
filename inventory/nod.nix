@@ -20,20 +20,20 @@ let
 
   hosts = {
     cld-ops-01 = {
-      nodeId = placeholderNodeId;
-      peerEndpoint = placeholderPeerEndpoint;
+      nodeId = "5473f51fca98aee7e23db8f29c781599b9e12cc86a98f57bfc365f965502028a";
+      peerEndpoint = "nod-iroh:v1:eyJpZCI6IjU0NzNmNTFmY2E5OGFlZTdlMjNkYjhmMjljNzgxNTk5YjllMTJjYzg2YTk4ZjU3YmZjMzY1Zjk2NTUwMjAyOGEiLCJhZGRycyI6W3siSXAiOiIxMC4xMC4xMDAuMjo0MTAwIn1dfQ";
     };
     cld-edge-01 = {
-      nodeId = placeholderNodeId;
-      peerEndpoint = placeholderPeerEndpoint;
+      nodeId = "62894b33d4a2d70788eb887489d0861e861c0146c97473e80386aeda91b458bb";
+      peerEndpoint = "nod-iroh:v1:eyJpZCI6IjYyODk0YjMzZDRhMmQ3MDc4OGViODg3NDg5ZDA4NjFlODYxYzAxNDZjOTc0NzNlODAzODZhZWRhOTFiNDU4YmIiLCJhZGRycyI6W3siSXAiOiIxMC4xMC4xMDAuMTo0MTAwIn1dfQ";
     };
     hom-srv-01 = {
-      nodeId = placeholderNodeId;
-      peerEndpoint = placeholderPeerEndpoint;
+      nodeId = "e4546c99723bf68e6c0fc3e3ea5fb49cde7f566cb87effb47528b94b77ccf050";
+      peerEndpoint = "nod-iroh:v1:eyJpZCI6ImU0NTQ2Yzk5NzIzYmY2OGU2YzBmYzNlM2VhNWZiNDljZGU3ZjU2NmNiODdlZmZiNDc1MjhiOTRiNzdjY2YwNTAiLCJhZGRycyI6W3siSXAiOiIxMC4xMC4xMDAuMTA6NDEwMCJ9XX0";
     };
     hom-wrk-01 = {
-      nodeId = placeholderNodeId;
-      peerEndpoint = placeholderPeerEndpoint;
+      nodeId = "8d136aee98024ca95da3d57a0ad12dffbf3b00064a13888bc4c2110f1a2a0706";
+      peerEndpoint = "nod-iroh:v1:eyJpZCI6IjhkMTM2YWVlOTgwMjRjYTk1ZGEzZDU3YTBhZDEyZGZmYmYzYjAwMDY0YTEzODg4YmM0YzIxMTBmMWEyYTA3MDYiLCJhZGRycyI6W3siSXAiOiIxMC4xMC4xMDAuMjA6NDEwMCJ9XX0";
     };
     # Offline during the server rollout; fill its identity at bootstrap and add
     # it to the coordinator's GitOps target list once it can answer.
