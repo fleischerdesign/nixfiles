@@ -55,7 +55,7 @@
     };
 
     nod = {
-      url = "github:fleischerdesign/nod/v5.0.0";
+      url = "github:fleischerdesign/nod/v5.0.1";
       inputs.nixpkgs-unstable.follows = "nixpkgs-unstable";
     };
 
