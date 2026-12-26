@@ -66,6 +66,14 @@ let
       "provider_rollback"
     ]
     effect = "allow"
+
+    # Local root may inspect the daemon (read-only) for bootstrap and operator
+    # verification without changing policy.
+    [[rules]]
+    id = "local-operator-status"
+    actors = [ "user:root" ]
+    capabilities = [ "daemon_status" ]
+    effect = "allow"
   '';
 in
 {
