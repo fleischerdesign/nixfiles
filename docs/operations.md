@@ -40,7 +40,7 @@ nod rollback <host>                                             # rollback
 ```
 
 `nod` reads `#nixosConfigurations`; every NixOS host carries its `nodeId` and Iroh `peerEndpoint` ticket
-in `inventory/nod.nix` and runs `nod-daemon` (`my.features.system.nod`). `nod` is pinned to the `v5.0.1`
+in `inventory/nod.nix` and runs `nod-daemon` (`my.features.system.nod`). `nod` is pinned to the `v5.0.2`
 release tag in `flake.nix`. Trust anchors, artifact trust and
 the target policy derive from that inventory. The node transport listens on UDP 4100 on the host's overlay
 address, and the firewall admits that port over `wg0` only from the NixOS hosts in `inventory/nod.nix`.
