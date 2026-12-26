@@ -54,7 +54,4 @@
       };
     };
   };
-
-  # Temporary end-to-end GitOps rollout marker.
-  environment.etc."nod-gitops-smoke".text = "nod 5.0.2 gitops rollout test\n";
 }
