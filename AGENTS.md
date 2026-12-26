@@ -185,7 +185,7 @@ roles/              base → server | pc → desktop | notebook
 features/           NixOS modules, discovered by the `nixos.nix` marker, each behind `enable`
   system/  services/  dev/  media/  desktop/
 contracts/          domain schemas, projections and owned libraries
-inventory/          site facts (subnets, hosts, devices), composed explicitly, never discovered
+inventory/          site facts (subnets, hosts, devices) and nod node identities (`nod.nix`), composed explicitly, never discovered
 checks/             evaluation fixtures and generated-artifact assertions
 apps/               operational programs: network and exposure audits, package updater
 lib/                system composition, module discovery and generic pure helpers

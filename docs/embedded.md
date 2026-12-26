@@ -1,4 +1,4 @@
-# Embedded devices and agentless targets
+# Embedded devices and their device engines
 
 > **Model:** the Nix store and the compiler stay on the build machine; the device receives its configuration
 > or its firmware, never NixOS. What all these devices share is one interface - `my.topology` - and one rule:
@@ -14,7 +14,7 @@
        +------------------+-------------------+------------------+
        v                  v                   v                  v
   NixOS host        access point         router            microcontroller
-  SSH + switch      vendor web API       TR-064 API        OTA firmware
+  nod + switch      vendor web API       TR-064 API        OTA firmware
 ```
 
 A device is declared once (`my.topology.devices`, or `hosts` for the router and the access point) with its
@@ -44,8 +44,9 @@ render. The reconciler speaks the encrypted web API (RSA/AES handshake) through 
   microcontrollers store: one name, one source.
 - **Addressing is not the access point.** It is a Layer-2 bridge; DHCP, DNS, NTP and routing come from
   `hom-srv-01`.
-- **Run it directly, not through `nod`:** both agentless reconcilers reject the `switch` action argument (see
-  the hazards in [operations.md](operations.md) §7).
+- **Run it directly:** the sync engine is installed on `hom-srv-01` and run directly; nod has no
+  agentless targets, so these devices are not deployed through `nod switch` (see the hazards in
+  [operations.md](operations.md) §7).
 
 ## 4. Router
 

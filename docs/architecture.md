@@ -36,10 +36,10 @@ invariant that enforces it is named; where it is measured, the command that meas
 The table is illustrative; the declaration is [`inventory/hosts.nix`](../inventory/hosts.nix), and the
 per-host service list follows from the contracts each host enables. Devices that cannot run NixOS but
 belong to the LAN (printers, relays, access points) are declared in `my.topology.devices` and
-reconciled agentlessly - see [embedded.md](embedded.md). A device that cannot run NixOS but needs the
-**mesh** (a phone, a tablet) is not a LAN device: it has no `ipv4`, only an overlay identity, and is a
-`my.topology.hosts` entry with `hostType = "client"`, its WireGuard configuration rendered as a
-wg-quick file (`my.features.system.networking.wireguard.clientConfigs`).
+reconciled by their own device engines - see [embedded.md](embedded.md). A device that cannot run NixOS
+but needs the **mesh** (a phone, a tablet) is not a LAN device: it has no `ipv4`, only an overlay
+identity, and is a `my.topology.hosts` entry with `hostType = "client"`, its WireGuard configuration
+rendered as a wg-quick file (`my.features.system.networking.wireguard.clientConfigs`).
 
 ## 3. Network model
 
@@ -128,6 +128,9 @@ Kernel WireGuard, derived from `my.topology`. No control plane, no database, no 
   reachable prefix always wins and a client at home does not send LAN traffic through the cloud.
 - **IPv6 by design.** Alongside `10.10.100.0/24` the mesh spans `fd10:1000:100::/64` (RFC 4193 ULA).
 - **MSS clamping** in both directions, so TCP handshakes survive mobile uplinks.
+- **Node protocol.** Each NixOS host runs `nod-daemon` with an Iroh endpoint bound to its overlay
+  address on UDP 4100. The firewall admits that port over `wg0` only from the NixOS hosts in
+  `inventory/nod.nix`; deployment and artifact transfer use that transport, not SSH.
 
 These promises are held by `checks.network-invariants` (part of `nix flake check`) against the evaluated
 fleet, and measured against the running fleet by `nix run .#network-audit`.

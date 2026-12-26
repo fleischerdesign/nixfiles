@@ -25,9 +25,10 @@
 | cloud host, any time | public address: `root@173.249.22.211`, `root@37.114.55.91` - the lifeline that survives a broken mesh, a bad route or a lockout |
 | everything else | the mesh: `root@10.10.100.x` |
 
-Hosts, zones and addresses are in [architecture.md](architecture.md) §2 and §3. Reach the fleet with
-`~/.ssh/nixfiles-deploy-key`. `~/.ssh/deploy-key` is the node tunnel secret and must never address a
-fleet host.
+Hosts, zones and addresses are in [architecture.md](architecture.md) §2 and §3. SSH is the out-of-band
+operator path: reach the fleet with `~/.ssh/nixfiles-deploy-key`. `~/.ssh/deploy-key` is the node tunnel
+secret and must never address a fleet host. `nod` deploys over the node protocol (Iroh on UDP 4100 over the
+WireGuard interface), not SSH.
 
 ## 3. Deploying
 
@@ -38,38 +39,42 @@ nixos-rebuild switch --flake .#<host> --target-host root@<addr> # one host
 nod rollback <host>                                             # rollback
 ```
 
-`nod` reads `#nixosConfigurations` and the `nodTargets` projection: every deploy target - the five
-hosts, the agentless router, access point and Cloudflare reconciler, and each ESPHome device - maps to
-the `targetHost` it dials, which for a host is its WireGuard address. An `output-surfaces` check forces
-the projection and requires every target to name an address, so a broken deploy surface fails the build
-instead of a rollout. There is deliberately no `deploy` output.
+`nod` reads `#nixosConfigurations`; every NixOS host carries its `nodeId` and Iroh `peerEndpoint` ticket
+in `inventory/nod.nix` and runs `nod-daemon` (`my.features.system.nod`). `nod` is pinned to the `v5.0.0`
+release tag in `flake.nix`. Trust anchors, artifact trust and
+the target policy derive from that inventory. The node transport listens on UDP 4100 on the host's overlay
+address, and the firewall admits that port over `wg0` only from the NixOS hosts in `inventory/nod.nix`.
+The flake's `nod` output carries the provider declarations from `cld-ops-01`; there is no separate target
+projection.
 
 Deployment is not coupled to health probes: a rebuild must be fast and atomic, and the monitoring stack
 alerts independently of who deployed what.
 
 ### Automatic reconciliation
 
-`cld-ops-01` runs `nod daemon` (`my.features.system.nod-sync`). It tracks `main`: a `git ls-remote`
-gate every 60 s, a fast-forward-only integration, one drift comparison per host, and a canary rollout
-with automatic rollback. Hosts whose closure already matches are skipped, and the host that runs the
-daemon is deployed last.
+`cld-ops-01` runs `nod-daemon` (`my.features.system.nod` and `my.features.system.nod-sync`). It tracks
+`main`: a `git ls-remote` gate every 60 s, a fast-forward-only integration, one drift comparison per host,
+and a canary rollout with automatic rollback. Hosts whose closure already matches are skipped, and the
+coordinator and public ingress deploy in the final wave with the coordinator last.
 
 Pushing to `main` is therefore the deploy button; the control is the review before the merge, not the
-daemon (ADR-028 in the `nod` repository). Every host is in scope: a machine that is off or off the mesh
-is reported as unreachable and skipped, and the next cycle picks it up when it is back.
+daemon (ADR-028 in the `nod` repository). The target list is the host declaration; a target that is off or
+off the mesh is reported as unreachable and skipped, and the next cycle picks it up when it is back.
 
-State and the checkout live in `/var/lib/nod`; `systemctl status nod-sync` and
-`journalctl -u nod-sync` show the loop. A refused cycle - dirty checkout, non-fast-forward,
-downgrade - touches nothing and is visible in the journal.
+State and the checkout live in `/var/lib/nod`: `shared/state.json` is the reconciler state,
+`private/node.key` the node identity, `shared/providers/` the provider ownership and rollback state, and
+`/var/lib/nod/nixfiles` the checkout. The VYRX portal reads `last_applied_rev` from
+`/var/lib/nod/shared/state.json` when it exists and reports `unknown` before the first sync.
+`systemctl status nod-daemon` and `journalctl -u nod-daemon` show the loop. A refused cycle - dirty
+checkout, non-fast-forward, downgrade - touches nothing and is visible in the journal. The provider loop
+(`nod.node.providers.reconcile`) reconciles the declarations in the flake's `nod` output and reads
+provider credentials from the SOPS-rendered environment files.
 
-`nod switch cloudflare --dry-run` previews orchestration, not DNS changes; preview the actual diff with
-`nix run .#sync-cloudflare -- --dry-run --prune` and read it in full before applying.
-`checks/cloudflare.nix` exercises the action contract and reconciliation against isolated fixtures,
-including idempotency and protection of foreign and ACME records. `inventory/dns.nix` declares the
-external-provider DNS requirements (SMTP2GO sender-domain return-path, DKIM and tracking CNAMEs)
-separately from the reconciler; reconcile them and confirm their public answers before requesting
-sender-domain verification. These records do not configure SMTP credentials or replace existing MX, SPF
-and DMARC records.
+`nod reconcile cloudflare --flake .` previews the provider plan, not DNS changes; review the plan before
+applying it with `--apply`. `inventory/dns.nix` declares the external-provider DNS requirements (SMTP2GO
+sender-domain return-path, DKIM and tracking CNAMEs) separately from the reconciler; reconcile them and
+confirm their public answers before requesting sender-domain verification. These records do not configure
+SMTP credentials or replace existing MX, SPF and DMARC records.
 
 **Pre-flight, every session**
 

@@ -1,7 +1,7 @@
 # nixfiles
 
 Declarative NixOS + Home Manager configuration for five hosts: a WireGuard mesh, SOPS-managed
-secrets, modular service contracts and agentless reconcilers for the devices that cannot run NixOS.
+secrets, modular service contracts and device reconcilers for the devices that cannot run NixOS.
 
 ```bash
 git clone <repo> /etc/nixos && cd /etc/nixos

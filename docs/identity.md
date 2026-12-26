@@ -32,7 +32,7 @@ SOPS with age, one file (`secrets/secrets.yaml`), keys derived from identities t
 |---|---|---|
 | host key | the `/etc/ssh/ssh_host_ed25519_key` of the host, converted with `ssh-to-age` | every host decrypts its own secrets |
 | operator key | `~/.config/sops/age/keys.txt` | break-glass, adding keys, user-level secrets in Home Manager |
-| deploy keys | generated per purpose, authorised through `deployKeys` in the ssh feature | root access during deployment |
+| deploy keys | generated per purpose, authorised through `deployKeys` in the ssh feature | break-glass root SSH access; nod deployment uses node identities, not SSH |
 
 The system module decrypts as root with the host key; the Home Manager module decrypts as the user with
 that key, because a user process cannot read a host key. Nothing is decrypted until a module declares a
@@ -232,9 +232,12 @@ the sandbox.
   fleet-wide: the operator key and the fleet deploy key. `~/.ssh/deploy-key` is the node tunnel secret
   and never addresses a fleet host. sshd binds explicitly and waits for the units that create the
   addresses, because it reads its `ListenAddress` list once at startup.
-- **Deployment** is not coupled to health probes: a rebuild must be fast and atomic, and health is
-  observed asynchronously by the monitoring stack, which alerts independently of who deployed what. What
-  is verified before a switch is that the replacement path exists (see [operations.md](operations.md)).
+- **Deployment** travels over the nod node protocol (Iroh, UDP 4100 on the WireGuard interface), not
+  SSH; node identities and trust anchors come from `inventory/nod.nix`, and provider ownership and
+  rollback state live under `/var/lib/nod/shared/providers/`. It is not coupled to health probes: a
+  rebuild must be fast and atomic, and health is observed asynchronously by the monitoring stack, which
+  alerts independently of who deployed what. What is verified before a switch is that the replacement
+  path exists (see [operations.md](operations.md)).
 - **The ingress is the only public surface.** A service that declares `scope = "public"` is proxied; one
   that does not is not reachable from outside. Certificates are per name, issued on the host that
   terminates them ([architecture.md](architecture.md) §5.3).
