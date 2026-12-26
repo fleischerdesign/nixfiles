@@ -228,7 +228,7 @@ let
       target="$STATE_DIRECTORY/fleet.json"
 
       revision="unknown"
-      state=/var/lib/nod/state.json
+      state=/var/lib/nod/shared/state.json
       if [ -r "$state" ]; then
         revision=$(jq -r '.last_applied_rev // "unknown"' "$state" 2>/dev/null || printf 'unknown')
       fi

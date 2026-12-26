@@ -90,25 +90,24 @@ let
         };
       };
 
-  # Workaround for nod 3.0.0 (pinned rev 76c275f): `nod reconcile` loads the ownership
-  # record with Ownership::default - provider name "" - when none exists, and the
-  # write-ahead persist before the first create then refuses that empty name ("invalid
-  # provider name `` for the ownership store"), aborting the run before anything is
-  # created. Measured 2026-12-12: the first run to actually create resources (the
-  # AIOStreams OAuth2 provider, its application and its groups scope mapping) failed
-  # exactly there, while create-free runs never reached the persist. The record the run
-  # saves at the end does carry the provider name; only the input record's is missing.
-  # Seeding an empty record that names the provider claims nothing - every collection
-  # stays empty - and the run's own final save replaces it wholesale. Remove this once
-  # the pinned nod sets the loaded record's provider before executing.
-  providerOwnershipSeed = pkgs.writeShellScript "authentik-provider-ownership-seed" ''
+  # `nod reconcile` stores provider ownership under `<state-dir>/shared/providers`.
+  #
+  # With the system policy installed, `nod reconcile --apply` records its signed
+  # audit entry through the local nod-daemon control socket. The unit is ordered
+  # after `nod-daemon.service`, but Type=simple has no readiness notification,
+  # so wait for the socket before invoking the CLI.
+  waitForNodDaemon = pkgs.writeShellScript "wait-nod-daemon" ''
     set -eu
-    dir=/run/authentik-nod/providers
-    mkdir -p "$dir"
-    file="$dir/authentik.ownership.json"
-    if [ ! -f "$file" ]; then
-      printf '{"provider":"authentik"}\n' > "$file"
-    fi
+    attempts=0
+    while [ "$attempts" -lt 60 ]; do
+      if [ -S /run/nod/daemon.sock ]; then
+        exit 0
+      fi
+      attempts=$((attempts + 1))
+      ${pkgs.coreutils}/bin/sleep 0.5
+    done
+    echo "wait-nod-daemon: /run/nod/daemon.sock did not appear" >&2
+    exit 1
   '';
 
   # What the feature depends on, checked after every apply. A successful apply is not the same as a world
@@ -930,7 +929,13 @@ in
     systemd.services.authentik-provider-directory = lib.mkIf (cfg.provider != null) {
       description = "Reconcile the Authentik directory before the blueprints";
       wantedBy = [ "multi-user.target" ];
-      after = [ "authentik-blueprints-bootstrap.service" ];
+      after = [
+        "authentik-blueprints-bootstrap.service"
+        # With the system policy present, the CLI records its signed audit entry
+        # through the local nod control socket.
+        "nod-daemon.service"
+      ];
+      wants = [ "nod-daemon.service" ];
       requires = [ "authentik-blueprints-bootstrap.service" ];
       before = [ "authentik-blueprints-apply.service" ];
       restartTriggers = [
@@ -940,13 +945,15 @@ in
         cfg.nodPackage
       ];
       path = [ pkgs.nix ];
+      preStart = lib.optionalString config.nod.daemon.enable "${waitForNodDaemon}";
       serviceConfig = {
         Type = "oneshot";
         RemainAfterExit = true;
         RuntimeDirectory = "authentik-nod";
         WorkingDirectory = "/var/lib/authentik";
         EnvironmentFile = config.sops.templates."authentik-nod-provider.env".path;
-        ExecStartPre = [ "${providerOwnershipSeed}" ];
+        # nod stores provider ownership under `<state-dir>/shared/providers`;
+        # the ephemeral RuntimeDirectory is recreated at each boot.
         ExecStart = "${cfg.nodPackage}/bin/nod reconcile authentik --config ${providerConfig} --apply --state-dir /run/authentik-nod";
       };
     };

@@ -32,13 +32,13 @@
   my.features.services.attic.server.enable = true;
 
   # The host is the fleet's control plane, so it runs the GitOps
-  # reconciler: it tracks main, deploys by drift, rolls back unhealthy hosts
-  # and deploys itself last. Pushing to main is therefore the deploy button,
-  # which is why main still needs review before a merge.
+  # coordinator: it tracks main, deploys by drift, rolls back unhealthy hosts
+  # and deploys itself after the public ingress. Pushing to main is therefore
+  # the deploy button, which is why main still needs review before a merge.
   #
-  # Every host is in scope. An unreachable one - a laptop that is off, a phone
-  # away from the mesh - is reported as unreachable and skipped, never treated
-  # as a failed deployment.
+  # The deployed hosts are in scope. mob-nb-01 stays out until its node
+  # identity is bootstrapped and it can answer; an unreachable host in scope is
+  # reported as unreachable and skipped, never treated as a failed deployment.
   my.features.system.nod-sync = {
     enable = true;
     strategy = "canary";
@@ -49,10 +49,10 @@
       "cld-ops-01"
       "hom-srv-01"
       "hom-wrk-01"
-      "mob-nb-01"
     ];
     # The public entry point is deployed last: a canary that starts with the
-    # ingress turns a rollout mistake into an outage.
+    # ingress turns a rollout mistake into an outage. `nod.dependsOn` below
+    # orders the coordinator after that host in the last wave.
     lastHosts = [ config.my.topology.ingressHost ];
     # The example provider runs in dry-run; the declaration lives in the
     # flake's `nod` output and is read by the daemon itself.
@@ -70,11 +70,20 @@
     );
   };
 
+  # The coordinator is deployed after the ingress host within the final wave
+  # (both are ordered last: cld-ops-01 is the executing host and cld-edge-01 is
+  # in lastHosts).
+  nod.dependsOn = [ config.my.topology.ingressHost ];
+
+  # One builder group at a time keeps the 15 GiB controller viable; distributed
+  # builds stay off and verification keeps its trusted-builder default.
+  nod.node.gitops.build.maxParallel = 1;
+
   # One derivation at a time keeps the 15 GiB controller viable; cores=4 lets that derivation use
   # every vCPU. This environment is the only source of these settings: a systemd drop-in under
   # /run would shadow it, so a change here would look ineffective until the drop-in is gone.
   # Fixed-output npm fetches need network; ordinary derivations stay sandboxed.
-  systemd.services.nod-sync.environment.NIX_CONFIG = "max-jobs = 1\ncores = 4\nsandbox = relaxed";
+  systemd.services.nod-daemon.environment.NIX_CONFIG = "max-jobs = 1\ncores = 4\nsandbox = relaxed";
 
   # The fleet declaration, typed by nod's `services.nod` module. The daemon
   # reads `config.services.nod.fleet` through the flake output; the provider
@@ -82,11 +91,12 @@
   # evaluation.
 
   # A `command` string does not put a binary in the closure: nod spawns each provider itself, and
-  # only packages on this host's PATH can be spawned. Without this list the cloudflare provider
-  # could not start at all, so no service record was ever reconciled.
-  systemd.services.nod-sync.path = [
+  # only packages on this host's PATH can be spawned. Without this list the providers could not
+  # start at all, so no service record was ever reconciled.
+  systemd.services.nod-daemon.path = lib.mkAfter [
     inputs.nod.packages.${pkgs.stdenv.hostPlatform.system}.nod-provider-cloudflare
     inputs.nod.packages.${pkgs.stdenv.hostPlatform.system}.nod-provider-example
+    inputs.nod.packages.${pkgs.stdenv.hostPlatform.system}.nod-provider-authentik
   ];
 
   services.nod.providers = {
@@ -245,7 +255,7 @@
       ) flake.nixosConfigurations.cld-edge-01.config.my.features.services.authentik.server.nodOidcSecrets
     )
     + "\n";
-    restartUnits = [ "nod-sync.service" ];
+    restartUnits = [ "nod-daemon.service" ];
   };
 
   my.features.system.networking.cloudflare.enable = true;

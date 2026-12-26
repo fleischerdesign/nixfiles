@@ -15,6 +15,7 @@
       };
       kernel.enable = lib.mkDefault true;
       fish-shell.enable = lib.mkDefault true;
+      nod.enable = lib.mkDefault true;
       networking = {
         wireguard.enable = lib.mkDefault true;
         ssh.enable = lib.mkDefault true;
@@ -42,20 +43,9 @@
 
   nod = {
     enable = lib.mkDefault true;
-    targetHost = lib.mkDefault (
-      config.my.topology.hosts.${config.networking.hostName}.wireguardIpv4
-        or config.my.topology.hosts.${config.networking.hostName}.wireguardIpv4
-          or config.networking.hostName
-    );
-    role = lib.mkDefault config.my.role;
+    # Open role labels: metadata and selectors only, never capabilities.
+    roles = lib.mkDefault [ config.my.role ];
     tags = lib.mkDefault [ ];
-    ssh = {
-      user = lib.mkDefault "root";
-      # The fleet deploy key, not ~/.ssh/deploy-key: that path is a symlink to the node tunnel
-      # secret, a service credential whose lifetime belongs to the tunnel feature. Pointing the
-      # deployment tooling at it made a service secret the fleet's root credential.
-      identityFile = lib.mkDefault "~/.ssh/nixfiles-deploy-key";
-    };
     healthChecks = {
       enable = lib.mkDefault true;
       systemd = {
