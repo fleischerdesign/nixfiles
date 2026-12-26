@@ -41,16 +41,16 @@ let
     id = "coordinator-gitops"
     actors = [ "user:root", "node:${nodInventory.nodeIdOf nodInventory.coordinator}" ]
     capabilities = [
-      "store.pull"
-      "store_pull"
-      "exec.activate"
-      "exec.rollback"
-      "exec.health"
-      "exec.probe"
-      "exec.status"
-      "fleet_status"
-      "fleet_plan"
-      "deploy_apply"
+      "store.pull",
+      "store_pull",
+      "exec.activate",
+      "exec.rollback",
+      "exec.health",
+      "exec.probe",
+      "exec.status",
+      "fleet_status",
+      "fleet_plan",
+      "deploy_apply",
       "rollback_apply"
     ]
     effect = "allow"
@@ -61,8 +61,8 @@ let
     id = "local-provider-reconcile"
     actors = [ "user:root" ]
     capabilities = [
-      "provider_plan"
-      "provider_apply"
+      "provider_plan",
+      "provider_apply",
       "provider_rollback"
     ]
     effect = "allow"
