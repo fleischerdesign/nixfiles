@@ -1,8 +1,8 @@
 # features/system/nod/nixos.nix
 # The nod node runtime on every NixOS host: one node identity from
 # `inventory/nod.nix`, trust anchors derived from the same inventory, Iroh over
-# the WireGuard mesh, the artifact plane and the runtime daemon. Coordinator
-# GitOps settings live in `features/system/nod-sync`.
+# the WireGuard mesh, core store-path distribution and the runtime daemon.
+# Coordinator GitOps settings live in `features/system/nod-sync`.
 {
   config,
   lib,
@@ -22,7 +22,8 @@ let
 
   # Every NixOS host runs the same node runtime capabilities the coordinator
   # expects from it: targets accept pushed work and pull closures, the
-  # coordinator builds locally and serves them through its artifact store.
+  # coordinator builds locally and serves them through core store-path
+  # distribution (`store-path-v1`).
   capabilities = nodInventory.capabilitiesFor hostName;
 
   # Target policy: default deny, with the coordinator's node actor (and local
@@ -78,7 +79,7 @@ let
 in
 {
   options.my.features.system.nod.enable =
-    lib.mkEnableOption "the nod node runtime (Iroh, trust, artifacts, policy and daemon)";
+    lib.mkEnableOption "the nod node runtime (Iroh, trust, store-path distribution, policy and daemon)";
 
   config = lib.mkMerge [
     (lib.mkIf cfg.enable {
@@ -123,12 +124,13 @@ in
             port = 4100;
           };
 
-          artifacts = {
-            enabled = true;
-            # Fleet closures are not signed by a Nix signing key; transport
-            # identity and the manifest signature still verify the artifact.
-            requireNixSignatures = false;
+          store.trust = {
+            # Targets fetch closures from the coordinator; the coordinator
+            # trusts its active targets as peer sources. Fleet closures are not
+            # signed by a Nix signing key; transport identity and the signed
+            # store-path manifest still verify every path.
             trustedNodes = trustAnchors;
+            requireNixSignatures = false;
           };
         };
 
@@ -170,11 +172,14 @@ in
 
     (lib.mkIf (cfg.enable && isCoordinator) {
       # The coordinator builds target closures locally and serves them through
-      # the artifact store; targets pull over `store.pull`.
-      nod.node.store.serve = {
-        enabled = true;
-        namespaces = [ "default" ];
-      };
+      # core store-path distribution; targets pull over `store.pull`. Dynamic
+      # GitOps publications need no static `servePaths`, and each active target
+      # receives an explicit peer grant to pull published closures.
+      nod.node.store.serve.enabled = true;
+      nod.node.peers = lib.genAttrs nodInventory.activeTargets (name: {
+        nodeId = nodInventory.nodeIdOf name;
+        storeServe = true;
+      });
     })
 
     (lib.mkIf (cfg.enable && !isCoordinator) {

@@ -233,11 +233,14 @@ the sandbox.
   and never addresses a fleet host. sshd binds explicitly and waits for the units that create the
   addresses, because it reads its `ListenAddress` list once at startup.
 - **Deployment** travels over the nod node protocol (Iroh, UDP 4100 on the WireGuard interface), not
-  SSH; node identities and trust anchors come from `inventory/nod.nix`, and provider ownership and
-  rollback state live under `/var/lib/nod/shared/providers/`. It is not coupled to health probes: a
-  rebuild must be fast and atomic, and health is observed asynchronously by the monitoring stack, which
-  alerts independently of who deployed what. What is verified before a switch is that the replacement
-  path exists (see [operations.md](operations.md)).
+  SSH. Node identities, Iroh tickets and trust anchors come from `inventory/nod.nix`; closures move
+  path-by-path over `store-path-v1`, with explicit `store.trust` on every node and coordinator
+  `storeServe` grants for each active target. Provider ownership and rollback state live under
+  `/var/lib/nod/shared/providers/`, and the node identity key and signed audit state under
+  `/var/lib/nod/private/`. It is not coupled to health probes: a rebuild must be fast and atomic, and
+  health is observed asynchronously by the monitoring stack, which alerts independently of who
+  deployed what. What is verified before a switch is that the replacement path exists (see
+  [operations.md](operations.md)).
 - **The ingress is the only public surface.** A service that declares `scope = "public"` is proxied; one
   that does not is not reachable from outside. Certificates are per name, issued on the host that
   terminates them ([architecture.md](architecture.md) §5.3).

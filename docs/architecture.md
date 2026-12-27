@@ -130,7 +130,9 @@ Kernel WireGuard, derived from `my.topology`. No control plane, no database, no 
 - **MSS clamping** in both directions, so TCP handshakes survive mobile uplinks.
 - **Node protocol.** Each NixOS host runs `nod-daemon` with an Iroh endpoint bound to its overlay
   address on UDP 4100. The firewall admits that port over `wg0` only from the NixOS hosts in
-  `inventory/nod.nix`; deployment and artifact transfer use that transport, not SSH.
+  `inventory/nod.nix`; deployment and path-by-path closure transfer (`store-path-v1`) use that
+  transport, not SSH. The coordinator serves closures with `store.serve`; each active target holds a
+  `storeServe` peer grant and pulls only missing paths with `store.pull` under `store.trust`.
 
 These promises are held by `checks.network-invariants` (part of `nix flake check`) against the evaluated
 fleet, and measured against the running fleet by `nix run .#network-audit`.

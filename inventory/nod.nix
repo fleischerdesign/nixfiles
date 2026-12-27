@@ -8,10 +8,12 @@
 #
 # The placeholders evaluate cleanly and are valid identifiers (an all-zero
 # 64-hex node id and a ticket-shaped placeholder). They are not identities:
-# placeholder node ids are filtered out of every derived trust-anchor list, so
-# an unfilled host is never trusted. Replace each host's `nodeId` and
-# `peerEndpoint` after bootstrap; trust anchors, artifact trust and the target
-# policy derive from this file and update together.
+# placeholder node ids are filtered out of every derived trust-anchor list,
+# active target list and peer grant, so an unfilled host is never trusted or
+# added to the coordinator's store-path serving grants. Replace each host's
+# `nodeId` and `peerEndpoint` after bootstrap; trust anchors, store-path trust,
+# peer serving grants and the target policy derive from this file and update
+# together.
 { lib }:
 let
   placeholderNodeId = "0000000000000000000000000000000000000000000000000000000000000000";
@@ -70,8 +72,12 @@ let
 
   hostOf = name: hosts.${name} or (throw "inventory/nod.nix: no node identity for host '${name}'");
 
+  # Non-coordinator hosts with a bootstrapped identity. Placeholder hosts stay
+  # out of coordinator peer grants until their identity is recorded.
+  activeTargets = lib.filter (name: (hostOf name).nodeId != placeholderNodeId) targetHosts;
+
   # A placeholder node id is valid syntax but grants nothing; never let one
-  # become a trust anchor or artifact source.
+  # become a trust anchor or store-path serving source.
   knownNodeIds =
     names:
     lib.unique (
@@ -84,6 +90,7 @@ in
     placeholderNodeId
     placeholderPeerEndpoint
     hosts
+    activeTargets
     capabilities
     capabilitiesFor
     ;
@@ -97,7 +104,8 @@ in
   expectedCapabilitiesFor =
     name: lib.filter (capability: capability != "transport.iroh") (capabilitiesFor name);
 
-  # Trust anchors and artifact trusted nodes: targets trust the coordinator,
-  # and the coordinator trusts every other NixOS node in this inventory.
+  # Trust anchors and core store-path trusted nodes: targets trust the
+  # coordinator, and the coordinator trusts every active target in this
+  # inventory. Placeholder identities are filtered out.
   trustAnchorsFor = name: knownNodeIds (if name == coordinator then targetHosts else [ coordinator ]);
 }
