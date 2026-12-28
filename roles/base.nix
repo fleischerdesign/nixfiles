@@ -55,6 +55,6 @@
     };
   };
 
-  # Temporary end-to-end GitOps self-switch rollout marker (nod 6.0.4).
-  environment.etc."nod-gitops-smoke".text = "nod 6.0.4 self-switch rollout test\n";
+  # Temporary unit-changing marker to exercise nod-daemon self-switch.
+  systemd.services.nod-daemon.environment.NOD_GITOPS_SMOKE = "nod-6.0.4-self-switch-test";
 }
