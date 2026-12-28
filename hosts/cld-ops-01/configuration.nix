@@ -36,9 +36,9 @@
   # and deploys itself after the public ingress. Pushing to main is therefore
   # the deploy button, which is why main still needs review before a merge.
   #
-  # The deployed hosts are in scope. mob-nb-01 stays out until its node
-  # identity is bootstrapped and it can answer; an unreachable host in scope is
-  # reported as unreachable and skipped, never treated as a failed deployment.
+  # All NixOS hosts are in scope, including the roaming notebook. An
+  # unreachable host is reported as unreachable and skipped, never treated as a
+  # failed deployment; it catches up on a later sweep once back online.
   my.features.system.nod-sync = {
     enable = true;
     strategy = "canary";
@@ -49,6 +49,7 @@
       "cld-ops-01"
       "hom-srv-01"
       "hom-wrk-01"
+      "mob-nb-01"
     ];
     # The public entry point is deployed last: a canary that starts with the
     # ingress turns a rollout mistake into an outage. `nod.dependsOn` below
@@ -78,6 +79,12 @@
   # One builder group at a time keeps the 15 GiB controller viable; distributed
   # builds stay off and verification keeps its trusted-builder default.
   nod.node.gitops.build.maxParallel = 1;
+
+  # Rollout safety: a failed host aborts the rollout, and the canary must be
+  # observed healthy before the remaining waves (including this coordinator's
+  # self-switch) are promoted.
+  nod.node.gitops.failFast = true;
+  nod.node.gitops.requireCanaryHealthy = true;
 
   # One derivation at a time keeps the 15 GiB controller viable; cores=4 lets that derivation use
   # every vCPU. This environment is the only source of these settings: a systemd drop-in under

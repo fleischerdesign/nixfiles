@@ -144,6 +144,11 @@ in
           # without sudo/systemd-run.
           user = "root";
           group = "root";
+          # nod 6.0.4 bounds service shutdown (5 s grace for active activity,
+          # then abort and clean exit). Keep a generous systemd stop safety
+          # margin, but do not hide a future shutdown bug behind a 15-minute
+          # stop-sigterm hang during self-activation.
+          timeoutStopSec = 120;
         };
       };
 

@@ -37,11 +37,9 @@ let
       nodeId = "8d136aee98024ca95da3d57a0ad12dffbf3b00064a13888bc4c2110f1a2a0706";
       peerEndpoint = "nod-iroh:v1:eyJpZCI6IjhkMTM2YWVlOTgwMjRjYTk1ZGEzZDU3YTBhZDEyZGZmYmYzYjAwMDY0YTEzODg4YmM0YzIxMTBmMWEyYTA3MDYiLCJhZGRycyI6W3siSXAiOiIxMC4xMC4xMDAuMjA6NDEwMCJ9XX0";
     };
-    # Offline during the server rollout; fill its identity at bootstrap and add
-    # it to the coordinator's GitOps target list once it can answer.
     mob-nb-01 = {
-      nodeId = placeholderNodeId;
-      peerEndpoint = placeholderPeerEndpoint;
+      nodeId = "e779bb4f484c5114e82936b8a9529e46e758b2a02d21cc737155f5a31554c206";
+      peerEndpoint = "nod-iroh:v1:eyJpZCI6ImU3NzliYjRmNDg0YzUxMTRlODI5MzZiOGE5NTI5ZTQ2ZTc1OGIyYTAyZDIxY2M3MzcxNTVmNWEzMTU1NGMyMDYiLCJhZGRycyI6W3siSXAiOiIxMC4xMC4xMDAuMzA6NDEwMCJ9XX0";
     };
   };
 
