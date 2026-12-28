@@ -54,4 +54,7 @@
       };
     };
   };
+
+  # Temporary end-to-end GitOps self-switch rollout marker (nod 6.0.4).
+  environment.etc."nod-gitops-smoke".text = "nod 6.0.4 self-switch rollout test\n";
 }
