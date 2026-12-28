@@ -54,4 +54,7 @@
       };
     };
   };
+
+  # Temporary end-to-end GitOps store-path rollout marker.
+  environment.etc."nod-gitops-smoke".text = "nod 6.0.0 store-path rollout test\n";
 }
