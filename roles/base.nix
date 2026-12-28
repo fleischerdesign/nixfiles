@@ -54,7 +54,4 @@
       };
     };
   };
-
-  # Temporary unit-changing marker to exercise nod-daemon self-switch.
-  systemd.services.nod-daemon.environment.NOD_GITOPS_SMOKE = "nod-6.0.4-self-switch-test";
 }
