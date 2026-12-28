@@ -40,7 +40,7 @@ nod rollback <host>                                             # rollback
 ```
 
 `nod` reads `#nixosConfigurations`; every NixOS host carries its `nodeId` and Iroh `peerEndpoint` ticket
-in `inventory/nod.nix` and runs `nod-daemon` (`my.features.system.nod`). `nod` is pinned to the `v6.0.1`
+in `inventory/nod.nix` and runs `nod-daemon` (`my.features.system.nod`). `nod` is pinned to the `v6.0.2`
 release tag in `flake.nix`. Trust anchors, core store-path trust and the target policy derive from that
 inventory. Closures are distributed path-by-path over `store-path-v1`: the coordinator serves closures
 with `store.serve` and grants each active target `storeServe` in `nod.node.peers`; targets trust the
