@@ -21,3 +21,6 @@ is the control-plane host and is not meant for CPU- or memory-heavy work.
   evidence for the current one.
 - Run long work in the machine session where it belongs and keep the user able to open that session
   from the sidebar; do not hide it behind an unmanaged local background process.
+- Heavy commands on any machine run under `capped-run`, and long-running work is started once and
+  awaited by its completion notification rather than polled. See `03-builds.md` for usage,
+  defaults and log locations.
