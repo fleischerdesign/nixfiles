@@ -1,4 +1,7 @@
-{ ... }:
+{
+  lib,
+  ...
+}:
 {
   imports = [
     # ./disk-config.nix  # Inactive: Enable when bootstrapping/reinstalling with Disko
@@ -8,6 +11,19 @@
   ];
 
   networking.hostName = "mob-nb-01";
+
+  # A swapfile on the NVMe root gives accidental unbounded builds a safety net beyond the swap
+  # partition; bounded builds still go through `capped-run`.
+  swapDevices = [
+    {
+      device = "/var/lib/swapfile";
+      size = 32768;
+    }
+  ];
+
+  # Bound parallel Nix builds on the notebook; cores=0 would let every job use all cores.
+  nix.settings.max-jobs = lib.mkForce 2;
+  nix.settings.cores = lib.mkForce 4;
 
   # D11: the primary user is assigned, not discovered - alphabetical order must never
   # decide who owns a home directory.
