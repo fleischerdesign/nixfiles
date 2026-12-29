@@ -406,7 +406,17 @@ not in a UI rewrite of the file. The global `~/.config/opencode/AGENTS.md` remai
 file edited by OpenChamber's Settings → Behavior page, while the repository `AGENTS.md` stays
 project-owned. `01-compute.md` describes machine placement for heavy work: sessions on a machine
 run their builds there, and sessions on the hub delegate to a machine session instead of building
-on the control-plane host.
+on the control-plane host. `03-builds.md` covers bounded builds: on memory-limited machines such as
+`mob-nb-01`, and in any agent shell, heavy builds, test suites and Nix checks run through
+`capped-run`, which starts a transient systemd user unit with `MemoryMax=10G` and
+`MemorySwapMax=0` by default (`--mem` and `--swap` override them), sets `CARGO_BUILD_JOBS` and
+`RUST_TEST_THREADS` to 2 (`--jobs`), inherits the caller's working directory, `HOME` and `PATH`,
+writes combined output to `${TMPDIR:-/tmp}/opencode/capped-run-<unique>.log` or `--log PATH`, blocks
+until exit and returns the command's status (`--quiet` omits the tail). Agent sessions start long
+work once and wait for the completion notification instead of polling. `mob-nb-01` carries a 32 GiB
+swapfile at `/var/lib/swapfile` and bounds Nix to `max-jobs = 2` and `cores = 4`. `hom-wrk-01`
+(46 GB) remains the preferred machine for the heaviest builds when online, while `hom-srv-01` stays
+control-plane only.
 
 OpenChamber's optional shared `opencode serve --service` mode is not enabled. The pinned Nix CLI
 registers its service under the channel-specific file while the desktop client looks for the
