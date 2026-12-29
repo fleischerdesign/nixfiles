@@ -12,7 +12,6 @@
     ./packages.nix
     ./fish.nix
     ./rclone.nix
-    ./capped-run.nix
     inputs.nixcord.homeModules.nixcord
   ];
 
