@@ -2,7 +2,6 @@
   config,
   inputs,
   flake,
-  lib,
   pkgs,
   ...
 }:

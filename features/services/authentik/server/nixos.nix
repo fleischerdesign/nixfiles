@@ -933,7 +933,10 @@ in
       wants = [ "nod-daemon.service" ];
       requires = [ "authentik-blueprints-bootstrap.service" ];
       before = [ "authentik-blueprints-apply.service" ];
-      restartTriggers = [ providerConfig cfg.nodPackage ];
+      restartTriggers = [
+        providerConfig
+        cfg.nodPackage
+      ];
       path = [ pkgs.nix ];
       preStart = lib.optionalString config.nod.daemon.enable "${waitForNodDaemon}";
       serviceConfig = {
