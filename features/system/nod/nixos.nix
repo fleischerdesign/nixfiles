@@ -28,12 +28,12 @@ let
 
   # Target policy: default deny, with the coordinator's node actor (and local
   # root for operator recovery) allowed the push-GitOps capabilities the
-  # coordinator invokes. Targets that run a local one-shot provider reconcile at
-  # activation (the edge host's Authentik provider) also need root's provider
-  # capabilities, granted in the second rule. The coordinator itself has no
-  # system policy file, so its local sweeps and provider loop run as root without
-  # a policy restriction; peer requests to targets are authorized by the policy
-  # installed there.
+  # coordinator invokes. A target that runs local integration reconciliation as
+  # root (the edge host's Authentik provider directory unit and timer) also
+  # needs root's integration CLI capabilities, granted in the second rule. The
+  # coordinator itself has no system policy file, so its local sweeps and
+  # integration loop run as root without a policy restriction; peer requests to
+  # targets are authorized by the policy installed there.
   targetPolicy = pkgs.writeText "nod-policy.toml" ''
     version = 1
     default = "deny"
@@ -56,15 +56,16 @@ let
     ]
     effect = "allow"
 
-    # A target that runs a local provider reconcile as root (the edge host's
-    # Authentik provider) needs the provider CLI capabilities.
+    # A target that runs local integration reconciliation as root (the edge
+    # host's Authentik provider unit and timer) needs the integration CLI
+    # capabilities.
     [[rules]]
-    id = "local-provider-reconcile"
+    id = "local-integration-reconcile"
     actors = [ "user:root" ]
     capabilities = [
-      "provider_plan",
-      "provider_apply",
-      "provider_rollback"
+      "integration_plan",
+      "integration_apply",
+      "integration_rollback"
     ]
     effect = "allow"
 

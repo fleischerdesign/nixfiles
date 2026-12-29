@@ -40,16 +40,17 @@ nod rollback <host>                                             # rollback
 ```
 
 `nod` reads `#nixosConfigurations`; every NixOS host carries its `nodeId` and Iroh `peerEndpoint` ticket
-in `inventory/nod.nix` and runs `nod-daemon` (`my.features.system.nod`). `nod` is pinned to the `v6.0.4`
-release tag in `flake.nix`. Trust anchors, core store-path trust and the target policy derive from that
+in `inventory/nod.nix` and runs `nod-daemon` (`my.features.system.nod`). `nod` is pinned to the release
+tag in `flake.nix` (bump it to the release shipping the integration rollout/worker surface with this
+migration). Trust anchors, core store-path trust and the target policy derive from that
 inventory. Closures are distributed path-by-path over `store-path-v1`: the coordinator serves closures
 with `store.serve` and grants each active target `storeServe` in `nod.node.peers`; targets trust the
 coordinator in `store.trust.trustedNodes` and pull only missing paths with `store.pull`. Unsigned
 locally built closures set `store.trust.requireNixSignatures = false`; `[artifacts]` and `[cache]` stay
 disabled and no builder role is configured. The node transport listens on UDP 4100 on the host's overlay
 address, and the firewall admits that port over `wg0` only from the NixOS hosts in `inventory/nod.nix`.
-The flake's `nod` output carries the provider declarations from `cld-ops-01`; there is no separate target
-projection.
+The flake's `nod` output carries the integration declarations from `cld-ops-01`; there is no separate
+target projection.
 
 Deployment is not coupled to health probes: a rebuild must be fast and atomic, and the monitoring stack
 alerts independently of who deployed what.
@@ -65,25 +66,32 @@ Pushing to `main` is therefore the deploy button; the control is the review befo
 daemon (ADR-028 in the `nod` repository). The target list is the host declaration; a target that is off or
 off the mesh is reported as unreachable and skipped, and the next cycle picks it up when it is back.
 
-State and the checkout live in `/var/lib/nod`: `shared/state.json` (schema v2) is the reconciler
-state, `shared/gitops-rollout.json` (schema v2) the persisted rollout, `private/node.key` and
-`private/identity-state.json` the node identity, `private/audit.*` the signed audit log/key/head,
-`shared/events.jsonl` the event journal, `shared/providers/` the provider ownership and rollback
-state, `shared/store/` the core store-path staging/leases/roots/locks/`published.json`, and
-`/var/lib/nod/nixfiles` the checkout. The VYRX portal reads `last_applied_rev` from
-`/var/lib/nod/shared/state.json` when it exists and reports `unknown` before the first sync.
-`systemctl status nod-daemon` and `journalctl -u nod-daemon` show the loop. A refused cycle - dirty
-checkout, non-fast-forward, downgrade - touches nothing and is visible in the journal. The provider loop
-(`nod.node.providers.reconcile`) reconciles the declarations in the flake's `nod` output and reads
-provider credentials from the SOPS-rendered environment files. Generic artifact, target pull-permit,
-build-campaign and cache state are not used by this store-path deployment; legacy nod 5
-`shared/artifacts/` data is unused once migration is verified.
+State and the checkout live in `/var/lib/nod`: `shared/state.json` (schema v3, including bounded
+`verified_history`) is the reconciler state, `shared/gitops-rollout.json` (schema v3) the persisted
+rollout, `private/node.key` and `private/identity-state.json` the node identity, `private/audit.*` the
+signed audit log/key/head, `shared/events.jsonl` the event journal, `shared/integrations/` the
+integration ownership, rollback plan, lock and verified declaration history
+(`<name>.revisions.json`) files, `shared/store/` the core store-path
+staging/leases/roots/locks/`published.json`, and `/var/lib/nod/nixfiles` the checkout. The VYRX portal
+reads `last_applied_rev` from `/var/lib/nod/shared/state.json` when it exists and reports `unknown`
+before the first sync. `systemctl status nod-daemon` and `journalctl -u nod-daemon` show the loop. A
+refused cycle - dirty checkout, non-fast-forward, downgrade - touches nothing and is visible in the
+journal. The integration loop (`nod.node.integrations.reconcile`) reconciles the declarations in the
+flake's `nod` output; each integration names its own `env_files` so secrets stay out of the daemon's
+environment. `cld-edge-01` alone reconciles Authentik: the declaration is placed there with `runsOn`
+and its `authentik-provider-directory.service`/timer (300 s) owns the shared `/var/lib/nod`
+lock/state, while a failed rollout rolls applied integration nodes back to their previous verified
+declaration. `nod sync rollback --target <host>` converges hosts and rollout-coupled integrations to
+the previous verified revision. Generic artifact, target pull-permit, build-campaign and cache state
+are not used by this store-path deployment; legacy nod 5 `shared/artifacts/` data is unused once
+migration is verified.
 
-`nod reconcile cloudflare --flake .` previews the provider plan, not DNS changes; review the plan before
-applying it with `--apply`. `inventory/dns.nix` declares the external-provider DNS requirements (SMTP2GO
-sender-domain return-path, DKIM and tracking CNAMEs) separately from the reconciler; reconcile them and
-confirm their public answers before requesting sender-domain verification. These records do not configure
-SMTP credentials or replace existing MX, SPF and DMARC records.
+`nod integration plan cloudflare --flake .` previews the integration plan, not DNS changes; review the
+plan before applying with `nod integration apply cloudflare --flake . --plan-hash <hash>`. `inventory/dns.nix`
+declares the external-provider DNS requirements (SMTP2GO sender-domain return-path, DKIM and tracking
+CNAMEs) separately from the reconciler; reconcile them and confirm their public answers before
+requesting sender-domain verification. These records do not configure SMTP credentials or replace
+existing MX, SPF and DMARC records.
 
 **Pre-flight, every session**
 
@@ -217,7 +225,7 @@ failed refresh restores the previous manifest and leaves errors on stderr.
 ### Major nod runtime upgrades
 
 1. Record each host's current generation with `readlink -f /run/current-system` and back up the node
-   state outside `/var/lib/nod`: `shared/state.json`, `shared/providers/`, the coordinator's
+   state outside `/var/lib/nod`: `shared/state.json`, `shared/integrations/`, the coordinator's
    `shared/gitops-rollout.json`, and `private/node.key`, `private/identity-state.json` and
    `private/audit.*`. Keep the old generations and backups for rollback.
 2. Stop `nod-daemon` on all active hosts, coordinator first, so the old coordinator cannot start a
@@ -232,8 +240,8 @@ failed refresh restores the previous manifest and leaves errors on stderr.
 5. After the backup, move aside state that the new major version rejects: schema v1
    `shared/gitops-rollout.json`, target `private/pull-permits.json`, builder
    `private/build/state.json`, `shared/build-campaigns/` and `shared/cache/`. Keep
-   `shared/state.json`, node keys/identity, audit files, events, `shared/providers/`, provider state
-   and the checkout.
+   `shared/state.json`, node keys/identity, audit files, events, `shared/integrations/` and the
+   checkout.
 6. Let the coordinator reconcile GitOps and verify a controlled closure rollout over the node
    protocol before removing legacy artifact state. Do not force-push or delete the previous system
    generations.

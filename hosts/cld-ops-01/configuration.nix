@@ -55,20 +55,10 @@
     # ingress turns a rollout mistake into an outage. `nod.dependsOn` below
     # orders the coordinator after that host in the last wave.
     lastHosts = [ config.my.topology.ingressHost ];
-    # The example provider runs in dry-run; the declaration lives in the
-    # flake's `nod` output and is read by the daemon itself.
-    reconcileProviders = true;
-    extraEnvironmentFiles = [
-      config.sops.templates."nod-cloudflare.env".path
-      config.sops.templates."nod-authentik.env".path
-    ];
-    # The daemon reads these at startup; naming them here builds them with this
-    # host, so a rollout cannot restart the daemon before its desired state exists.
-    # Only file-backed declarations have a path to check at startup; an inline
-    # declaration is already part of the flake evaluation.
-    desiredStatePaths = builtins.filter (desired: !builtins.isAttrs desired) (
-      map (provider: provider.desired) (builtins.attrValues config.services.nod.providers)
-    );
+    # The integrations declared below live in the flake's `nod` output and
+    # are read by the daemon itself. Their desired-state files and per-
+    # integration environment files are checked by the module's preStart.
+    reconcileIntegrations = true;
   };
 
   # The coordinator is deployed after the ingress host within the final wave
@@ -93,24 +83,13 @@
   systemd.services.nod-daemon.environment.NIX_CONFIG = "max-jobs = 1\ncores = 4\nsandbox = relaxed";
 
   # The fleet declaration, typed by nod's `services.nod` module. The daemon
-  # reads `config.services.nod.fleet` through the flake output; the provider
-  # entries below are the only hand-written part, and every field is checked at
-  # evaluation.
-
-  # A `command` string does not put a binary in the closure: nod spawns each provider itself, and
-  # only packages on this host's PATH can be spawned. Without this list the providers could not
-  # start at all, so no service record was ever reconciled.
-  systemd.services.nod-daemon.path = lib.mkAfter [
-    inputs.nod.packages.${pkgs.stdenv.hostPlatform.system}.nod-provider-cloudflare
-    inputs.nod.packages.${pkgs.stdenv.hostPlatform.system}.nod-provider-example
-    inputs.nod.packages.${pkgs.stdenv.hostPlatform.system}.nod-provider-authentik
-  ];
-
-  services.nod.providers = {
+  # reads `config.services.nod.fleet` through the flake output; provider
+  # packages are resolved through `meta.mainProgram` and automatically added
+  # to nod-daemon's PATH by the module, which also checks and closes over
+  # file-backed desired state and per-integration environment files.
+  services.nod.integrations = {
     example = {
-      command = "${
-        inputs.nod.packages.${pkgs.stdenv.hostPlatform.system}.nod-provider-example
-      }/bin/nod-provider-example";
+      provider = inputs.nod.packages.${pkgs.stdenv.hostPlatform.system}.nod-provider-example;
       settings.state = "/var/lib/nod/example-state.json";
       desired = "${pkgs.writeText "nod-example-desired.json" (
         builtins.toJSON {
@@ -138,9 +117,7 @@
     # projects it for the observer; the daemon reads the same store path. nod is
     # the only writer.
     cloudflare = {
-      command = "${
-        inputs.nod.packages.${pkgs.stdenv.hostPlatform.system}.nod-provider-cloudflare
-      }/bin/nod-provider-cloudflare";
+      provider = inputs.nod.packages.${pkgs.stdenv.hostPlatform.system}.nod-provider-cloudflare;
       settings = {
         zone = config.my.features.system.networking.cloudflare.domain;
         token_env = "CLOUDFLARE_API_TOKEN";
@@ -150,6 +127,9 @@
       interval = 300;
       timeout = 120;
       env = [ "CLOUDFLARE_API_TOKEN" ];
+      # Read by the core for this provider child only; the daemon's own
+      # environment no longer carries integration secrets.
+      environmentFiles = [ config.sops.templates."nod-cloudflare.env".path ];
       policy = {
         # The apex and the mail/delegation records are never deleted. The cap
         # bounds an accidental mass deletion; four is what a deliberate removal
@@ -166,11 +146,13 @@
       };
     };
 
-    # Authentik's directory and proxy stack. The provider is the only writer.
+    # Authentik's directory and proxy stack. The edge host's
+    # authentik-provider-directory unit is the single writer: `runsOn` keeps the
+    # coordinator daemon and coordinator rollout from opening a second reconcile
+    # path, while the unit reads credentials from its SOPS EnvironmentFile and
+    # applies this fleet declaration through `nod integration apply`.
     authentik = {
-      command = "${
-        inputs.nod.packages.${pkgs.stdenv.hostPlatform.system}.nod-provider-authentik
-      }/bin/nod-provider-authentik";
+      provider = inputs.nod.packages.${pkgs.stdenv.hostPlatform.system}.nod-provider-authentik;
       settings = {
         url = "http://10.10.100.1:9055";
         token_env = "AUTHENTIK_TOKEN";
@@ -180,16 +162,14 @@
         marker_value = "owned";
       };
       desired =
-        flake.nixosConfigurations.cld-edge-01.config.my.features.services.authentik.server.nodDesired;
+        flake.nixosConfigurations.cld-edge-01.config.my.features.services.authentik.server.nodDesiredStateFile;
       apply = true;
       interval = 300;
       timeout = 60;
-      # Nod passes only these names to the provider process. The token alone
-      # sufficed while every provider already existed; creating one needs its
-      # client secret present as well, so the list is every OIDC secret the
-      # declaration names - derived, never hand-listed (measured 2026-12-12:
-      # with only the token, the first create failed on the missing variable
-      # even though both hosts rendered it into their environment files).
+      runsOn = "cld-edge-01";
+      # Nod passes only these names to the provider process; their values come
+      # from the edge unit's EnvironmentFile (the token plus every OIDC secret
+      # the declaration names, derived rather than hand-listed).
       env = [
         "AUTHENTIK_TOKEN"
       ]
@@ -211,58 +191,6 @@
         maxDeletions = 0;
       };
     };
-  };
-
-  # The provider's token is the same secret the access blueprint creates on the
-  # edge host: SOPS is the single source, and the daemon reads it from the
-  # environment, never from argv or the store.
-  sops.secrets = lib.mergeAttrsList [
-    # The OIDC client secrets the reconciler must be able to present when it
-    # creates a provider on a fresh install. This host already holds a
-    # superuser token, which can read every client secret through the API, so
-    # rendering them here widens no boundary - it only removes the second
-    # writer the blueprint used to be.
-    (lib.genAttrs
-      (builtins.attrValues flake.nixosConfigurations.cld-edge-01.config.my.features.services.authentik.server.nodOidcSecrets)
-      (_: { })
-    )
-    # The signing keypair's two PEMs. The declaration names these files; the
-    # provider reads them once, on create, and never reports them (ADR-044).
-    # The secret *name* is a path, the file holds two flat keys, so each secret
-    # names the key it selects.
-    {
-      ${flake.nixosConfigurations.cld-edge-01.config.my.features.services.authentik.server.oidcSigningKeySecrets.certificate} =
-        {
-          sopsFile = ../../secrets/authentik-signing.yaml;
-          key = "certificate";
-          mode = "0400";
-        };
-      ${flake.nixosConfigurations.cld-edge-01.config.my.features.services.authentik.server.oidcSigningKeySecrets.key} =
-        {
-          sopsFile = ../../secrets/authentik-signing.yaml;
-          key = "key";
-          mode = "0400";
-        };
-    }
-    {
-      "services/authentik/nod_provider_token" = {
-        sopsFile = ../../secrets/nod-provider.yaml;
-        key = "token";
-      };
-    }
-  ];
-
-  sops.templates."nod-authentik.env" = {
-    content = ''
-      AUTHENTIK_TOKEN=${config.sops.placeholder."services/authentik/nod_provider_token"}
-    ''
-    + lib.concatStringsSep "\n" (
-      lib.mapAttrsToList (
-        env: path: "${env}=${config.sops.placeholder.${path}}"
-      ) flake.nixosConfigurations.cld-edge-01.config.my.features.services.authentik.server.nodOidcSecrets
-    )
-    + "\n";
-    restartUnits = [ "nod-daemon.service" ];
   };
 
   my.features.system.networking.cloudflare.enable = true;

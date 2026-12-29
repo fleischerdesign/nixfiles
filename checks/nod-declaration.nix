@@ -11,17 +11,17 @@
   ...
 }:
 let
-  providers = self.nod.providers or { };
+  integrations = self.nod.integrations or { };
   # A derivation (a rendered file) is an attrset too; only a document with
   # `resources` or `schema` is an inline declaration.
-  declarations = lib.mapAttrs (_: provider: provider.desired) (
+  declarations = lib.mapAttrs (_: integration: integration.desired) (
     lib.filterAttrs (
-      _: provider:
+      _: integration:
       let
-        desired = provider.desired or null;
+        desired = integration.desired or null;
       in
       builtins.isAttrs desired && (desired ? resources || desired ? schema)
-    ) providers
+    ) integrations
   );
 
   isText = value: builtins.isString value && value != "";

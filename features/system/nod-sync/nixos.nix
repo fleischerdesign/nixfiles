@@ -2,7 +2,7 @@
 # GitOps coordinator configuration for nod: one host tracks a branch, builds
 # the closures and deploys the fleet over the node protocol. The node runtime
 # itself is configured by `features/system/nod`; this feature declares the
-# coordinator's GitOps scope, provider loop, checkout bootstrap and startup
+# coordinator's GitOps scope, integration loop, checkout bootstrap and startup
 # ordering (ADR-028 in the nod repository).
 {
   config,
@@ -126,31 +126,12 @@ in
       description = "Hosts deployed after every other target (public ingress, control plane).";
     };
 
-    reconcileProviders = lib.mkOption {
+    reconcileIntegrations = lib.mkOption {
       type = lib.types.bool;
       default = false;
       description = ''
-        Also reconcile the providers declared in the flake's `nod` output.
+        Also reconcile the integrations declared in the flake's `nod` output.
         The declaration is read by nod itself; no config file is rendered here.
-      '';
-    };
-
-    extraEnvironmentFiles = lib.mkOption {
-      type = lib.types.listOf (lib.types.either lib.types.path lib.types.str);
-      default = [ ];
-      description = ''
-        Additional systemd EnvironmentFile paths for nod-daemon, used to pass
-        provider credentials by name. The files are rendered from SOPS.
-      '';
-    };
-
-    desiredStatePaths = lib.mkOption {
-      type = lib.types.listOf lib.types.path;
-      default = [ ];
-      description = ''
-        Desired-state files the daemon reads. Referencing them here makes them
-        part of this host's closure, so a deployment builds them before the
-        daemon starts; a daemon that starts first exits on a missing file.
       '';
     };
   };
@@ -174,20 +155,16 @@ in
       lastHosts = cfg.lastHosts;
     };
 
-    nod.node.providers.reconcile = cfg.reconcileProviders;
-    # Also satisfies the provider-loop assertion and sets WorkingDirectory.
+    nod.node.integrations.reconcile = cfg.reconcileIntegrations;
+    # Also satisfies the integration-loop assertion and sets WorkingDirectory.
     nod.daemon.flakePath = cfg.flakePath;
-    nod.daemon.environmentFiles = cfg.extraEnvironmentFiles;
 
-    # The checkout is root-owned and the daemon runs as root. Checkout and the
-    # desired-state existence checks run before ExecStart; the desired-state
-    # paths are part of the closure, so a deployment cannot start the daemon
-    # while the file it reads at startup is absent.
+    # The checkout is root-owned and the daemon runs as root. The module that
+    # projects the integration declarations adds their desired-state and
+    # environment-file existence checks to preStart and includes those files
+    # in the closure, so this feature only bootstraps the checkout.
     systemd.services.nod-daemon.preStart = ''
       set -eu
-      ${lib.concatMapStringsSep "\n" (
-        path: "test -e ${lib.escapeShellArg (toString path)}"
-      ) cfg.desiredStatePaths}
       ${checkout}
     '';
 

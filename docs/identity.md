@@ -236,7 +236,7 @@ the sandbox.
   SSH. Node identities, Iroh tickets and trust anchors come from `inventory/nod.nix`; closures move
   path-by-path over `store-path-v1`, with explicit `store.trust` on every node and coordinator
   `storeServe` grants for each active target. Provider ownership and rollback state live under
-  `/var/lib/nod/shared/providers/`, and the node identity key and signed audit state under
+  `/var/lib/nod/shared/integrations/`, and the node identity key and signed audit state under
   `/var/lib/nod/private/`. It is not coupled to health probes: a rebuild must be fast and atomic, and
   health is observed asynchronously by the monitoring stack, which alerts independently of who
   deployed what. What is verified before a switch is that the replacement path exists (see

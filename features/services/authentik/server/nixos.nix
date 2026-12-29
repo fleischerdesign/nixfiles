@@ -71,31 +71,25 @@ let
     nodLib = inputs.nod.lib.nod;
   };
 
-  # The provider declaration rendered as the one file `nod reconcile` reads on
-  # this host. It is the same entry the daemon uses, so the bootstrap and the
-  # daemon cannot disagree.
+  # The fleet integration declaration rendered as the one file
+  # `nod integration apply` reads on this host. It is the same projected entry
+  # from the fleet declaration, so the bootstrap, timer and coordinator cannot
+  # disagree about fields.
   providerConfig =
     if cfg.provider == null then
       null
     else
       (pkgs.formats.toml { }).generate "authentik-provider.toml" {
-        providers.authentik = {
-          command = cfg.provider.command;
-          settings = cfg.provider.settings;
-          desired = cfg.provider.desired;
-          apply = true;
-          env = cfg.provider.env;
-          timeout_secs = cfg.provider.timeout_secs;
-          policy = cfg.provider.policy;
-        };
+        integrations.authentik = lib.filterAttrs (_: value: value != null) cfg.provider;
       };
 
-  # `nod reconcile` stores provider ownership under `<state-dir>/shared/providers`.
+  # `nod integration apply` stores integration ownership under
+  # `<state-dir>/shared/integrations`.
   #
-  # With the system policy installed, `nod reconcile --apply` records its signed
-  # audit entry through the local nod-daemon control socket. The unit is ordered
-  # after `nod-daemon.service`, but Type=simple has no readiness notification,
-  # so wait for the socket before invoking the CLI.
+  # With the system policy installed, the CLI records its signed audit entry
+  # through the local nod-daemon control socket. The unit is ordered after
+  # `nod-daemon.service`, but Type=simple has no readiness notification, so wait
+  # for the socket before invoking the CLI.
   waitForNodDaemon = pkgs.writeShellScript "wait-nod-daemon" ''
     set -eu
     attempts=0
@@ -747,9 +741,10 @@ in
       type = lib.types.nullOr lib.types.attrs;
       default = null;
       description = ''
-        The fleet declaration for the directory provider. When set, this host
-        reconciles the directory after the credential and before the remaining
-        blueprints, so a fresh database converges in one activation.
+        The projected fleet integration declaration for the directory provider
+        (`flake.nod.integrations.authentik`). When set, this host reconciles the
+        directory after the credential and before the remaining blueprints, and
+        a timer keeps it converged; the coordinator skips it via `runsOn`.
       '';
     };
     nodPackage = lib.mkOption {
@@ -938,23 +933,30 @@ in
       wants = [ "nod-daemon.service" ];
       requires = [ "authentik-blueprints-bootstrap.service" ];
       before = [ "authentik-blueprints-apply.service" ];
-      restartTriggers = [
-        # The declaration may be a file or a value; the hash changes with either,
-        # and a systemd trigger must be a string.
-        (builtins.hashString "sha256" (builtins.toJSON cfg.provider.desired))
-        cfg.nodPackage
-      ];
+      restartTriggers = [ providerConfig cfg.nodPackage ];
       path = [ pkgs.nix ];
       preStart = lib.optionalString config.nod.daemon.enable "${waitForNodDaemon}";
       serviceConfig = {
         Type = "oneshot";
-        RemainAfterExit = true;
-        RuntimeDirectory = "authentik-nod";
         WorkingDirectory = "/var/lib/authentik";
         EnvironmentFile = config.sops.templates."authentik-nod-provider.env".path;
-        # nod stores provider ownership under `<state-dir>/shared/providers`;
-        # the ephemeral RuntimeDirectory is recreated at each boot.
-        ExecStart = "${cfg.nodPackage}/bin/nod reconcile authentik --config ${providerConfig} --apply --state-dir /run/authentik-nod";
+        # Persistent shared lock/state beside the node runtime. The edge unit is
+        # the single writer; runsOn keeps the coordinator off this declaration.
+        ExecStart = "${cfg.nodPackage}/bin/nod integration apply authentik --config ${providerConfig} --state-dir /var/lib/nod";
+      };
+    };
+
+    # Periodic drift convergence through the same unit, lock and state. The
+    # oneshot is intentionally not RemainAfterExit so the timer can start it
+    # again after each run.
+    systemd.timers.authentik-provider-directory = lib.mkIf (cfg.provider != null) {
+      description = "Periodically converge the Authentik directory declaration";
+      wantedBy = [ "timers.target" ];
+      timerConfig = {
+        Unit = "authentik-provider-directory.service";
+        OnBootSec = "300s";
+        OnUnitInactiveSec = "300s";
+        Persistent = true;
       };
     };
 
