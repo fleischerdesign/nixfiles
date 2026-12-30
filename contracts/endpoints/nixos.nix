@@ -14,6 +14,17 @@ let
         description = "Internal network port the service listens on";
       };
 
+      additionalPorts = lib.mkOption {
+        type = lib.types.listOf lib.types.port;
+        default = [ ];
+        description = ''
+          Additional listener ports opened on the same protocol, interface and trust scope as
+          `port` (for example a bounded standalone serving range). Bounded to at most 16 unique
+          valid ports, distinct from the primary `port`; local URLs and named publications stay
+          on `port`.
+        '';
+      };
+
       protocol = lib.mkOption {
         type = lib.types.enum [
           "tcp"
@@ -116,6 +127,37 @@ in
         )
       ) (lib.attrValues config.my.contracts.provides);
       message = "an endpoint's directAccess.protocol must equal its transport protocol";
+    }
+    {
+      assertion = lib.all (
+        contract: lib.all (ep: lib.length ep.additionalPorts <= 16) (lib.attrValues contract.endpoints)
+      ) (lib.attrValues config.my.contracts.provides);
+      message = "an endpoint's additionalPorts may contain at most 16 ports";
+    }
+    {
+      assertion = lib.all (
+        contract:
+        lib.all (ep: lib.all (port: port >= 1 && port <= 65535) ep.additionalPorts) (
+          lib.attrValues contract.endpoints
+        )
+      ) (lib.attrValues config.my.contracts.provides);
+      message = "an endpoint's additionalPorts must be valid ports (1..65535)";
+    }
+    {
+      assertion = lib.all (
+        contract:
+        lib.all (ep: lib.length (lib.unique ep.additionalPorts) == lib.length ep.additionalPorts) (
+          lib.attrValues contract.endpoints
+        )
+      ) (lib.attrValues config.my.contracts.provides);
+      message = "an endpoint's additionalPorts must be unique";
+    }
+    {
+      assertion = lib.all (
+        contract:
+        lib.all (ep: !(builtins.elem ep.port ep.additionalPorts)) (lib.attrValues contract.endpoints)
+      ) (lib.attrValues config.my.contracts.provides);
+      message = "an endpoint's additionalPorts must not include its primary port";
     }
   ];
 }

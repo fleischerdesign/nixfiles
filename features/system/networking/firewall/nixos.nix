@@ -93,12 +93,14 @@ let
       );
       v4 = lib.filter (address: !(lib.hasInfix ":" address)) meshSources;
       v6 = lib.filter (address: lib.hasInfix ":" address) meshSources;
-      dport = toString ep.port;
+      # Primary and additional ports share the endpoint's declared protocol, interface and source
+      # scope; localUrl and publications still project from the primary `port` alone.
+      dports = nftRender.portSet ([ ep.port ] ++ ep.additionalPorts);
       localRule =
         proto:
         nftRender.rule [
           ''iifname != "${meshInterface}"''
-          "${proto} dport ${dport}"
+          "${proto} dport ${dports}"
           "accept"
         ];
       meshRules =
@@ -107,7 +109,7 @@ let
           (nftRender.rule [
             ''iifname "${meshInterface}"''
             "ip saddr ${nftRender.addressSet v4}"
-            "${proto} dport ${dport}"
+            "${proto} dport ${dports}"
             "accept"
           ])
         ]
@@ -115,7 +117,7 @@ let
           (nftRender.rule [
             ''iifname "${meshInterface}"''
             "ip6 saddr ${nftRender.addressSet v6}"
-            "${proto} dport ${dport}"
+            "${proto} dport ${dports}"
             "accept"
           ])
         ];

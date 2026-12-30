@@ -41,7 +41,7 @@ let
       withProto =
         proto:
         lib.unique (
-          map (ep: ep.port) (
+          lib.concatMap (ep: [ ep.port ] ++ (ep.additionalPorts or [ ])) (
             lib.filter (
               ep:
               # The same predicate the firewall is rendered from: a port is a decision when the endpoint
@@ -63,7 +63,7 @@ let
         fw.allowedUDPPorts ++ (fw.interfaces.${meshInterface}.allowedUDPPorts or [ ]) ++ withProto "udp"
       );
       local = lib.unique (
-        map (ep: ep.port) (
+        lib.concatMap (ep: [ ep.port ] ++ (ep.additionalPorts or [ ])) (
           lib.filter (ep: ep.directAccess.enable && ep.directAccess.interface == "local") endpoints
         )
       );
