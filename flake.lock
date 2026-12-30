@@ -457,16 +457,16 @@
         ]
       },
       "locked": {
-        "lastModified": 1798613563,
-        "narHash": "sha256-kxkchviCI3+2iBQheZzS2fCuJAwl0ZwS5kbpI3Wg5Tk=",
+        "lastModified": 1798662376,
+        "narHash": "sha256-juGxrzaD/cGJJRbrmr3bXP7Fjc5+FIYV2DPRxQ72UOg=",
         "owner": "fleischerdesign",
         "repo": "nod",
-        "rev": "8da607de54df79daf47700a7262beddbf2400eb9",
+        "rev": "ef2a0d233ab1ca19f4ea06b434327abe009fedcf",
         "type": "github"
       },
       "original": {
         "owner": "fleischerdesign",
-        "ref": "v7.2.0",
+        "ref": "v7.2.1",
         "repo": "nod",
         "type": "github"
       }
