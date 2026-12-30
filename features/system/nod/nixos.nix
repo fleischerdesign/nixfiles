@@ -128,6 +128,10 @@ in
             ipv4 = true;
             ipv6 = false;
             port = 4100;
+            standalonePortRange = {
+              start = 4101;
+              end = 4109;
+            };
           };
 
           store.trust = {
@@ -158,11 +162,23 @@ in
         };
       };
 
-      # Inbound Iroh transport: UDP 4100 on the mesh interface only, and only
-      # from the NixOS hosts in the node inventory (no public exposure).
+      # Inbound Iroh transport: daemon UDP 4100 plus the bounded standalone
+      # CLI serving range 4101-4109 on the mesh interface only, and only from
+      # the NixOS hosts in the node inventory (no public exposure).
       my.contracts.provides.nod = {
         endpoints.iroh = {
           port = 4100;
+          additionalPorts = [
+            4101
+            4102
+            4103
+            4104
+            4105
+            4106
+            4107
+            4108
+            4109
+          ];
           protocol = "udp";
           applicationProtocol = "iroh";
           directAccess = {

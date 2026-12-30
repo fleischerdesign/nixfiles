@@ -49,6 +49,8 @@ coordinator in `store.trust.trustedNodes` and pull only missing paths with `stor
 locally built closures set `store.trust.requireNixSignatures = false`; `[artifacts]` and `[cache]` stay
 disabled and no builder role is configured. The node transport listens on UDP 4100 on the host's overlay
 address, and the firewall admits that port over `wg0` only from the NixOS hosts in `inventory/nod.nix`.
+Standalone CLI serving runtimes use the bounded range UDP 4101-4109 (`standalonePortRange`), bound
+first-free ascending while the daemon keeps 4100; the same mesh-only firewall scope admits that range.
 The flake's `nod` output carries the integration declarations from `cld-ops-01`; there is no separate
 target projection. `git` is installed in the system profile by the nod feature, so one-shot `nod` commands that inspect the checkout work from non-interactive root SSH shells.
 
