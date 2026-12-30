@@ -8,6 +8,7 @@
   ];
 
   networking.hostName = "hom-wrk-01";
+  nod.availability = "intermittent";
 
   # D11: the primary user is assigned, not discovered - alphabetical order must never
   # decide who owns a home directory.

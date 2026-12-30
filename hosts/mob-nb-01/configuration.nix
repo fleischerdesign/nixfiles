@@ -8,6 +8,7 @@
   ];
 
   networking.hostName = "mob-nb-01";
+  nod.availability = "intermittent";
 
   # A 32 GiB swapfile on the NVMe root gives large builds memory headroom beyond the swap partition.
   swapDevices = [
