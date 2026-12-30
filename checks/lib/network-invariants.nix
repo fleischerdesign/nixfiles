@@ -139,7 +139,7 @@ let
           wantsLocal = ep.directAccess.interface == "all";
         in
         lib.optional (
-          !(lib.hasInfix "dport ${toString ep.port}" rules)
+          !(lib.hasInfix ("dport ${if ep.additionalPorts == [ ] then toString ep.port else "{ ${lib.concatStringsSep ", " (map toString ([ ep.port ] ++ ep.additionalPorts))} }"}") rules)
         ) "input: ${name} declares an endpoint on port ${toString ep.port} but opens no rule for it"
         ++ lib.optional (
           wantsLocal && !(lib.hasInfix "iifname != \"${meshInterface name}\"" rules)
