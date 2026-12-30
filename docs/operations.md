@@ -50,7 +50,7 @@ locally built closures set `store.trust.requireNixSignatures = false`; `[artifac
 disabled and no builder role is configured. The node transport listens on UDP 4100 on the host's overlay
 address, and the firewall admits that port over `wg0` only from the NixOS hosts in `inventory/nod.nix`.
 The flake's `nod` output carries the integration declarations from `cld-ops-01`; there is no separate
-target projection.
+target projection. `git` is installed in the system profile by the nod feature, so one-shot `nod` commands that inspect the checkout work from non-interactive root SSH shells.
 
 Deployment is not coupled to health probes: a rebuild must be fast and atomic, and the monitoring stack
 alerts independently of who deployed what.

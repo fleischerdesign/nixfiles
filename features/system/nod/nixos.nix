@@ -91,6 +91,11 @@ in
         }
       ];
 
+      # One-shot nod CLI commands (for example `nod sync status --drift`)
+      # inspect the checkout with git from non-interactive root SSH shells;
+      # the daemon unit already carries its own pkgs.git path.
+      environment.systemPackages = [ pkgs.git ];
+
       nod = {
         peerEndpoint = nodInventory.peerEndpointOf hostName;
         nodeId = nodeId;
