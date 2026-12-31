@@ -227,7 +227,7 @@ in
       description = "Named Go API keys from SOPS, reconciled into OpenCode's credential store.";
     };
     claudeCode = {
-      enable = lib.mkEnableOption "Claude Code CLI for the managed OpenCode server";
+      enable = lib.mkEnableOption "Claude Code CLI for OpenChamber's OpenCode sessions";
     };
     port = lib.mkOption {
       type = lib.types.port;
@@ -337,11 +337,6 @@ in
       {
         assertion = cfg.role != "both" || cfg.port != cfg.server.port;
         message = "OpenChamber desktop and server ports must differ when role = \"both\"";
-      }
-
-      {
-        assertion = !cfg.claudeCode.enable || hasServer;
-        message = "OpenChamber Claude Code requires the server or both role";
       }
 
       {
@@ -536,7 +531,7 @@ in
         serverPair
         serverEnroll
       ]
-      ++ lib.optionals (hasServer && cfg.claudeCode.enable) [ pkgs.claude-code ];
+      ++ lib.optionals cfg.claudeCode.enable [ pkgs.claude-code ];
     my.contracts.provides.openchamber.endpoints =
       lib.optionalAttrs hasDesktop {
         desktop = {

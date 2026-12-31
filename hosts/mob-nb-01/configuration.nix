@@ -30,6 +30,7 @@
     enable = true;
     role = "both";
     defaultHost = "hom-srv-01";
+    claudeCode.enable = true;
     machines.thisComputer = {
       nodeAgentSlots = 8;
       autoIncludesLocal = true;

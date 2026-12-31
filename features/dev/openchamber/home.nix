@@ -88,6 +88,9 @@ in
     home.sessionVariables = {
       ELECTRON_OZONE_PLATFORM_HINT = "auto";
       CHROME_DEVEL_SANDBOX = "${cfg.packages.desktop}/share/openchamber/chrome-sandbox";
+    }
+    // lib.optionalAttrs cfg.claudeCode.enable {
+      OPENCODE_CLAUDE_PATH = "${pkgs.claude-code}/bin/claude";
     };
 
     systemd.user.services.openchamber-enrollment = {
