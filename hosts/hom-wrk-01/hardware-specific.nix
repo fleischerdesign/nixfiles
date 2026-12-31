@@ -19,6 +19,7 @@
       intel-media-driver # VAAPI driver for Intel GPUs
       intel-vaapi-driver # Another VAAPI driver
       vpl-gpu-rt # Recommended for Intel Arc GPUs
+      intel-compute-runtime # Level Zero / OpenCL / oneAPI compute for Intel Arc (Blender Cycles)
     ];
   };
 
