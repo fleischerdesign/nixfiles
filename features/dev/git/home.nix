@@ -3,6 +3,7 @@
   config,
   lib,
   osConfig ? { },
+  pkgs,
   ...
 }:
 let
@@ -39,6 +40,11 @@ in
   };
 
   config = lib.mkIf userCfg.enable {
+    # Git LFS must be available before `nix develop` runs: Nix snapshots a Git
+    # source tree (including LFS-tracked assets) with the host PATH, not the
+    # project's devShell.
+    home.packages = [ pkgs.git-lfs ];
+
     programs.git = {
       enable = true;
       ignores = [ ".pi/" ];
